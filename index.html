@@ -1,0 +1,821 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Trợ lý tối ưu LP</title>
+<meta name="description" content="Trợ lý tối ưu cho doanh nghiệp: giảm chi phí, tăng lợi nhuận, phân bổ vốn, lập kế hoạch vay và tiết kiệm. Giải các bài Solver của Chương 68 đến 71 ngay trên trình duyệt và đối chiếu với đáp án trong sách.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Geologica:wght,CRSV,SHRP@200..500,0,0..100&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header class="top">
+  <div class="container bar">
+    <a class="brand" href="#tro-ly">Trợ lý tối ưu</a>
+    <nav class="tabs" aria-label="Khu vực">
+      <a class="tab" href="#tro-ly" data-tab="tro-ly">Trợ lý</a>
+      <a class="tab" href="#cong-cu" data-tab="cong-cu">Công cụ</a>
+    </nav>
+    <button type="button" class="btn btn--line btn--sm" id="new-chat" aria-label="Cuộc trò chuyện mới"><span class="wide-only">Cuộc trò chuyện mới</span><span class="narrow-only">Mới</span></button>
+  </div>
+</header>
+
+<main>
+  <noscript><p class="container">Trang cần bật JavaScript để giải bài toán.</p></noscript>
+
+  <section data-view="tro-ly" class="chat empty" id="chat" aria-label="Trợ lý">
+    <div class="col talk">
+      <div class="hello">
+        <h1>Hôm nay bạn muốn tối ưu điều gì?</h1>
+        <p>Chọn một mục tiêu, mô tả bài toán bằng lời, hoặc thả file Excel, CSV, PDF vào đây.</p>
+      </div>
+      <div class="log" id="log" aria-live="polite"></div>
+    </div>
+    <div class="dock">
+      <div class="col">
+        <form class="composer" id="composer">
+          <input type="file" id="file" accept=".csv,.tsv,.txt,.lp,.md,.xlsx,.xlsm,.xls,.pdf" hidden>
+          <button type="button" class="ibtn" id="attach" aria-label="Đính kèm file Excel, CSV hoặc PDF" title="Đính kèm file"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20.5 11.6l-8.3 8.3a5 5 0 0 1-7.1-7.1l8.3-8.3a3.3 3.3 0 0 1 4.7 4.7l-8.3 8.3a1.7 1.7 0 0 1-2.4-2.4l7.6-7.6"/></svg></button>
+          <label class="visually-hidden" for="ask">Tin nhắn cho trợ lý</label>
+          <textarea id="ask" rows="1" placeholder="Mô tả bài toán, ví dụ: vay 500 triệu, lãi 9%"></textarea>
+          <button type="submit" class="send" aria-label="Gửi"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 19V5M5.5 11.5L12 5l6.5 6.5"/></svg></button>
+        </form>
+        <div class="goals">
+          <button type="button" class="goal" data-goal="cost"><b>Giảm chi phí</b><span>Xếp ca nhân viên, vận chuyển hàng</span></button>
+          <button type="button" class="goal" data-goal="profit"><b>Tăng lợi nhuận</b><span>Sản lượng từng sản phẩm, bán nhiều thị trường</span></button>
+          <button type="button" class="goal" data-goal="capital"><b>Phân bổ vốn</b><span>Chọn dự án khi vốn có hạn</span></button>
+          <button type="button" class="goal" data-goal="finance"><b>Vay và tiết kiệm</b><span>Trả góp mỗi tháng, quỹ nghỉ hưu</span></button>
+        </div>
+        <p class="fine"><button type="button" class="link" data-goal="book">Xem ví dụ trong sách, chương 68 đến 71</button><span>Mọi phép tính chạy ngay trong trình duyệt, không gọi AI trả phí.</span></p>
+      </div>
+    </div>
+  </section>
+
+  <section data-view="cong-cu" class="container hub" hidden>
+    <div class="hub-head">
+      <h1>Công cụ</h1>
+      <p>Mỗi công cụ là một bảng tính có sẵn bài mẫu trong sách. Sửa số, bấm Giải, xem phương án, khuyến nghị và đối chiếu đáp án Excel Solver.</p>
+    </div>
+    <div class="cards">
+      <a class="card ticks" href="#nhan-su"><h2>Lập lịch nhân sự</h2><p>Xếp ca để ngày nào cũng đủ người với chi phí thấp nhất.</p><span class="meta" data-meta="nhan-su">Chương 68</span></a>
+      <a class="card ticks" href="#van-tai"><h2>Vận tải và phân phối</h2><p>Chở hàng từ kho, nhà máy đến nơi nhận rẻ nhất, hoặc lời nhất.</p><span class="meta" data-meta="van-tai">Chương 69</span></a>
+      <a class="card ticks" href="#du-an"><h2>Chọn dự án đầu tư</h2><p>Chọn nhóm dự án có NPV cao nhất trong giới hạn vốn và nhân lực.</p><span class="meta" data-meta="du-an">Chương 70</span></a>
+      <a class="card ticks" href="#tai-chinh"><h2>Hoạch định tài chính</h2><p>Khoản trả góp mỗi tháng, số tiền phải để dành cho nghỉ hưu.</p><span class="meta" data-meta="tai-chinh">Chương 71</span></a>
+      <a class="card card--wide" href="#lp"><h2>Mô hình LP tự do</h2><p>Gõ bất kỳ bài quy hoạch tuyến tính hay quy hoạch nguyên nào, bắt đầu bằng max: hoặc min:.</p><span class="meta" data-meta="lp"></span></a>
+    </div>
+  </section>
+
+  <section data-view="nhan-su" class="container ws" hidden>
+    <div class="inputs">
+      <a class="back" href="#cong-cu">Tất cả công cụ</a>
+      <div class="intro"><h2>Lập lịch nhân sự</h2><p>Mỗi dòng là một loại ca, mỗi cột là một khoảng thời gian. Ô bằng 1 nghĩa là ca đó có mặt trong khoảng đó; ô có thể là số bất kỳ, như số người xem một quảng cáo. Bộ giải tìm số người cho mỗi ca để tổng chi phí nhỏ nhất mà vẫn đủ người.</p></div>
+      <div id="in-nhan-su" class="inputs" data-bind="t:nhan-su"></div>
+    </div>
+    <aside class="out" id="out-nhan-su" aria-live="polite" aria-label="Kết quả"></aside>
+  </section>
+
+  <section data-view="van-tai" class="container ws" hidden>
+    <div class="inputs">
+      <a class="back" href="#cong-cu">Tất cả công cụ</a>
+      <div class="intro"><h2>Vận tải và phân phối</h2><p>Dòng là nơi gửi (nhà máy, kho) với công suất, cột là nơi nhận với nhu cầu, ô là chi phí một đơn vị. Để trống một ô nếu không có tuyến đó.</p></div>
+      <div id="in-van-tai" class="inputs" data-bind="t:van-tai"></div>
+    </div>
+    <aside class="out" id="out-van-tai" aria-live="polite" aria-label="Kết quả"></aside>
+  </section>
+
+  <section data-view="du-an" class="container ws" hidden>
+    <div class="inputs">
+      <a class="back" href="#cong-cu">Tất cả công cụ</a>
+      <div class="intro"><h2>Chọn dự án đầu tư</h2><p>Mỗi dự án chỉ có làm (1) hoặc không làm (0). Bộ giải chọn tập dự án có tổng NPV lớn nhất mà không vượt giới hạn vốn và nhân lực từng năm.</p></div>
+      <div id="in-du-an" class="inputs" data-bind="t:du-an"></div>
+    </div>
+    <aside class="out" id="out-du-an" aria-live="polite" aria-label="Kết quả"></aside>
+  </section>
+
+  <section data-view="tai-chinh" class="container ws" hidden>
+    <div class="inputs">
+      <a class="back" href="#cong-cu">Tất cả công cụ</a>
+      <div class="intro"><h2>Hoạch định tài chính</h2><p>Tìm khoản trả hằng tháng của một khoản vay, hoặc số tiền phải để dành cho nghỉ hưu, khi lãi suất hay khoản trả thay đổi theo thời gian.</p></div>
+      <div id="in-tai-chinh" class="inputs" data-bind="t:tai-chinh"></div>
+    </div>
+    <aside class="out" id="out-tai-chinh" aria-live="polite" aria-label="Kết quả"></aside>
+  </section>
+
+  <section data-view="lp" class="container ws" hidden>
+    <div class="inputs">
+      <a class="back" href="#cong-cu">Tất cả công cụ</a>
+      <div class="intro"><h2>Mô hình LP tự do</h2><p>Gõ bất kỳ bài quy hoạch tuyến tính hoặc quy hoạch nguyên nào. Mọi biến mặc định không âm, như khi tích ô Make Unconstrained Variables Non-Negative trong Solver.</p></div>
+      <div id="in-lp" class="inputs" data-bind="t:lp"></div>
+      <details class="help">
+        <summary>Cách viết mô hình</summary>
+        <p>Dòng đầu là hàm mục tiêu, bắt đầu bằng <code>max:</code> hoặc <code>min:</code>. Mỗi dòng sau là một ràng buộc, có thể đặt tên trước dấu hai chấm: <code>von: 2x + 3y &lt;= 120</code>. Dấu so sánh: <code>&lt;=</code>, <code>&gt;=</code>, <code>=</code>. Khai báo biến nguyên bằng <code>int x, y</code>, biến nhị phân bằng <code>bin z</code>, biến được âm bằng <code>free w</code>. Chú thích bắt đầu bằng <code>//</code>. Có thể viết nhiều câu trên một dòng, ngăn bằng dấu <code>;</code>.</p>
+      </details>
+    </div>
+    <aside class="out" id="out-lp" aria-live="polite" aria-label="Kết quả"></aside>
+  </section>
+</main>
+<div class="drop" id="drop" hidden><p>Thả file để trợ lý đọc</p></div>
+
+<script src="solver.js"></script>
+<script src="lp.js"></script>
+<script>
+{
+  const $ = s => document.querySelector(s);
+  const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  const nf = new Intl.NumberFormat('vi-VN', { maximumFractionDigits: 2 });
+  const fmtN = v => { const r = Math.round(v * 100) / 100; return nf.format(r === 0 ? 0 : r); };
+  const sign = v => (v > 1e-9 ? '+' : v < -1e-9 ? '−' : '') + fmtN(Math.abs(v));
+  const clone = o => JSON.parse(JSON.stringify(o));
+  const lcFirst = s => s.charAt(0).toLowerCase() + s.slice(1);
+  const P = id => LP.PRESETS.find(p => p.id === id);
+  const TOOLS = { 'nhan-su': 'Lập lịch nhân sự', 'van-tai': 'Vận tải', 'du-an': 'Chọn dự án', 'tai-chinh': 'Tài chính', lp: 'Mô hình LP' };
+  const DEFAULT = { 'nhan-su': 'bank24', 'van-tai': 'drug', 'du-an': 'cap20', 'tai-chinh': 'pmt', lp: 'weekend' };
+  const { kind: _k1, ...LOANDEF } = P('pmt').data, { kind: _k2, ...RETDEF } = P('retire').data;
+  const KEY = 'lp-agent-v1';
+  const STATUS = { infeasible: 'Không có phương án khả thi', unbounded: 'Bài toán không bị chặn', error: 'Chưa giải được' };
+  const isPct = d => d && d.kind === 'retire' && d.mode === 'pct';
+  // Đáp án sách: so theo mô hình đã dựng, nên bài nhập lại đúng số liệu trong sách cũng được đối chiếu
+  const BOOK = new Map(LP.PRESETS.filter(p => p.book != null).map(p => [LP.toText(LP.build(p.tab, p.data)), p]));
+
+  /* ---------- trạng thái các công cụ ---------- */
+  let S = {};
+  try { S = JSON.parse(localStorage.getItem(KEY)) || {}; } catch (e) { S = {}; }
+  const fresh = (tab, id) => { const p = P(id); const data = clone(p.data); return { pid: id, data: tab === 'tai-chinh' ? { ...LOANDEF, ...RETDEF, ...data } : data, dirty: false }; };
+  for (const [tab, id] of Object.entries(DEFAULT)) if (!S[tab] || !S[tab].data) S[tab] = fresh(tab, id);
+  const save = () => { try { localStorage.setItem(KEY, JSON.stringify(S)); } catch (e) { /* trình duyệt chặn lưu: bỏ qua */ } };
+  const R = {}, undo = {};
+  const meta = tab => { const st = S[tab], p = P(st.pid); return p && p.tab === tab ? p : { objName: 'Giá trị mục tiêu', unit: '', book: null, note: '', ...(st.meta || {}) }; };
+  const snap = tab => { undo[tab] = clone(S[tab]); };
+
+  /* ---------- ô nhập và bảng dùng chung cho công cụ và trợ lý ---------- */
+  const inp = (k, v, cls, label, extra) => `<input class="cell ${cls}" data-k="${k}" value="${esc(v)}" aria-label="${esc(label)}"${cls.split(' ').includes('n') ? ' inputmode="decimal"' : ''} ${extra || ''}>`;
+  const del = (act, i, label) => `<button type="button" class="x" data-act="${act}" data-i="${i}" aria-label="${esc(label)}">×</button>`;
+  const field = (d, k, label, hint, cls = 'n') => `<label class="field"><span>${label}</span>${inp(k, d[k], cls, label)}${hint ? `<small>${hint}</small>` : ''}</label>`;
+  const check = (d, k, label) => `<label class="check"><input type="checkbox" data-k="${k}"${d[k] ? ' checked' : ''}> ${label}</label>`;
+
+  const TBL = {
+    shifts: d => `<div class="scroll"><table class="grid"><thead><tr><th scope="col">Ca làm việc</th><th scope="col" class="n">Chi phí</th><th scope="col" class="n">Tối đa</th>${d.periods.map((p, j) => `<th scope="col">${inp(`periods.${j}.name`, p.name, 'head', 'Tên khoảng ' + (j + 1))}</th>`).join('')}<th></th></tr></thead>
+      <tbody>${d.shifts.map((s, i) => `<tr><th scope="row">${inp(`shifts.${i}.name`, s.name, 'name', 'Tên ca ' + (i + 1))}</th><td>${inp(`shifts.${i}.cost`, s.cost, 'n', 'Chi phí ca ' + (i + 1))}</td><td>${inp(`shifts.${i}.max`, s.max, 'n', 'Tối đa ca ' + (i + 1), 'placeholder="không"')}</td>${d.periods.map((p, j) => `<td>${inp(`shifts.${i}.cover.${j}`, s.cover[j] == null ? 0 : s.cover[j], 'n', `Ca ${i + 1} có mặt ở ${p.name}`)}</td>`).join('')}<td>${del('del-shift', i, 'Xóa ca ' + s.name)}</td></tr>`).join('')}</tbody>
+      <tfoot><tr><th scope="row">Số lượng cần</th><td></td><td></td>${d.periods.map((p, j) => `<td>${inp(`periods.${j}.need`, p.need, 'n', 'Cần ở ' + p.name)}</td>`).join('')}<td></td></tr></tfoot></table></div>
+      <div class="tools"><button type="button" class="btn btn--line" data-act="add-shift">Thêm ca</button><button type="button" class="btn btn--line" data-act="add-period">Thêm khoảng</button><button type="button" class="btn btn--line" data-act="del-period"${d.periods.length > 1 ? '' : ' disabled'}>Bớt khoảng cuối</button>${check(d, 'integer', 'Số người là số nguyên')}</div>
+      <div class="tools"><label class="check" for="consec-k">Tạo lại các ca làm</label><input id="consec-k" class="cell n" style="width:5rem" value="5" inputmode="numeric" aria-label="Số khoảng liên tiếp"><span class="muted">khoảng liên tiếp</span><label class="check"><input type="checkbox" id="consec-cyc" checked> quay vòng</label><button type="button" class="btn btn--line" data-act="gen-consec">Tạo</button></div>`,
+
+    need: d => `<div class="scroll"><table class="grid"><thead><tr><th scope="col">Khoảng thời gian</th><th scope="col" class="n">Số người cần</th><th></th></tr></thead>
+      <tbody>${d.periods.map((p, j) => `<tr><td>${inp(`periods.${j}.name`, p.name, 'name', 'Tên khoảng ' + (j + 1))}</td><td>${inp(`periods.${j}.need`, p.need, 'n', 'Số người cần ở ' + p.name)}</td><td>${d.periods.length > 1 ? del('del-period-at', j, 'Xóa ' + p.name) : ''}</td></tr>`).join('')}</tbody></table></div>
+      <div class="tools"><button type="button" class="btn btn--line" data-act="add-period">Thêm khoảng</button></div>`,
+
+    'van-tai': d => `<div class="scroll"><table class="grid"><thead><tr><th scope="col">Từ / đến</th>${d.demand.map((t, j) => `<th scope="col">${inp(`demand.${j}.name`, t.name, 'head', 'Tên nơi nhận ' + (j + 1))}</th>`).join('')}<th scope="col" class="n">Công suất</th><th></th></tr></thead>
+      <tbody>${d.supply.map((s, i) => `<tr><th scope="row">${inp(`supply.${i}.name`, s.name, 'name', 'Tên nơi gửi ' + (i + 1))}</th>${d.demand.map((t, j) => `<td>${inp(`cost.${i}.${j}`, d.cost[i][j], 'n', `${d.sense === 'max' ? 'Lợi nhuận' : 'Chi phí'} ${s.name} đến ${t.name}`)}</td>`).join('')}<td>${inp(`supply.${i}.cap`, s.cap, 'n', 'Công suất ' + s.name)}</td><td>${d.supply.length > 1 ? del('del-sup', i, 'Xóa ' + s.name) : ''}</td></tr>`).join('')}</tbody>
+      <tfoot><tr><th scope="row">Nhu cầu</th>${d.demand.map((t, j) => `<td>${inp(`demand.${j}.need`, t.need, 'n', 'Nhu cầu ' + t.name)}</td>`).join('')}<td></td><td></td></tr></tfoot></table></div>
+      <div class="tools"><button type="button" class="btn btn--line" data-act="add-sup">Thêm nơi gửi</button><button type="button" class="btn btn--line" data-act="add-dem">Thêm nơi nhận</button><button type="button" class="btn btn--line" data-act="del-dem"${d.demand.length > 1 ? '' : ' disabled'}>Bớt nơi nhận cuối</button></div>`,
+
+    shipOpts: d => `<div class="tools"><label class="check">Mục tiêu <select data-k="sense" data-rerender style="width:auto"><option value="min"${d.sense !== 'max' ? ' selected' : ''}>Chi phí nhỏ nhất</option><option value="max"${d.sense === 'max' ? ' selected' : ''}>Lợi nhuận lớn nhất</option></select></label>
+      <label class="check">Lượng nhận <select data-k="dop" style="width:auto"><option value=">="${d.dop === '>=' || !d.dop ? ' selected' : ''}>≥ nhu cầu</option><option value="="${d.dop === '=' ? ' selected' : ''}>= nhu cầu</option><option value="<="${d.dop === '<=' ? ' selected' : ''}>≤ nhu cầu</option></select></label>${check(d, 'integer', 'Lượng gửi là số nguyên')}</div>`,
+
+    'du-an': d => `<div class="scroll"><table class="grid"><thead><tr><th scope="col">Dự án</th><th scope="col" class="n">NPV</th>${d.res.map((r, k) => `<th scope="col">${inp(`res.${k}.name`, r.name, 'head', 'Tên nguồn lực ' + (k + 1))}</th>`).join('')}<th></th></tr></thead>
+      <tbody>${d.projects.map((p, i) => `<tr><th scope="row">${inp(`projects.${i}.name`, p.name, 'name', 'Tên dự án ' + (i + 1))}</th><td>${inp(`projects.${i}.value`, p.value, 'n', 'NPV ' + p.name)}</td>${d.res.map((r, k) => `<td>${inp(`use.${i}.${k}`, d.use[i][k], 'n', `${r.name} của ${p.name}`)}</td>`).join('')}<td>${d.projects.length > 1 ? del('del-proj', i, 'Xóa ' + p.name) : ''}</td></tr>`).join('')}</tbody>
+      <tfoot><tr><th scope="row">Giới hạn</th><td></td>${d.res.map((r, k) => `<td>${inp(`res.${k}.limit`, r.limit, 'n', 'Giới hạn ' + r.name)}</td>`).join('')}<td></td></tr></tfoot></table></div>
+      <div class="tools"><button type="button" class="btn btn--line" data-act="add-proj">Thêm dự án</button><button type="button" class="btn btn--line" data-act="add-res">Thêm nguồn lực</button><button type="button" class="btn btn--line" data-act="del-res"${d.res.length > 1 ? '' : ' disabled'}>Bớt nguồn lực cuối</button></div>`,
+
+    logic: d => `<fieldset><legend>Điều kiện giữa các dự án</legend>${(d.logic || []).map((g, q) => `<div class="tools"><select data-k="logic.${q}.type" data-rerender style="width:auto" aria-label="Loại điều kiện ${q + 1}"><option value="if"${g.type === 'if' ? ' selected' : ''}>Chọn dự án … thì phải chọn dự án …</option><option value="max"${g.type === 'max' ? ' selected' : ''}>Tối đa … dự án trong nhóm</option><option value="min"${g.type === 'min' ? ' selected' : ''}>Tối thiểu … dự án trong nhóm</option></select>
+      ${g.type === 'if' ? `${inp(`logic.${q}.a`, g.a, 'n', 'Dự án điều kiện', 'style="width:5rem"')}<span class="muted">thì</span>${inp(`logic.${q}.b`, g.b, 'n', 'Dự án bắt buộc', 'style="width:5rem"')}`
+      : `${inp(`logic.${q}.k`, g.k, 'n', 'Số dự án', 'style="width:5rem"')}<span class="muted">trong nhóm</span>${inp(`logic.${q}.set`, g.set, '', 'Nhóm dự án, ví dụ 1-10', 'style="width:8rem" placeholder="1-10"')}`}${del('del-logic', q, 'Xóa điều kiện ' + (q + 1))}</div>`).join('') || '<p class="muted">Chưa có điều kiện nào.</p>'}
+      <div class="tools"><button type="button" class="btn btn--line" data-act="add-logic">Thêm điều kiện</button></div></fieldset>`,
+
+    mix: d => `<div class="scroll"><table class="grid"><thead><tr><th scope="col">Sản phẩm</th><th scope="col" class="n">Lợi nhuận một đơn vị</th><th scope="col" class="n">Bán tối đa</th>${d.res.map((r, k) => `<th scope="col">${inp(`res.${k}.name`, r.name, 'head', 'Tên nguồn lực ' + (k + 1))}</th>`).join('')}<th></th></tr></thead>
+      <tbody>${d.products.map((p, i) => `<tr><th scope="row">${inp(`products.${i}.name`, p.name, 'name', 'Tên sản phẩm ' + (i + 1))}</th><td>${inp(`products.${i}.value`, p.value, 'n', 'Lợi nhuận ' + p.name)}</td><td>${inp(`products.${i}.max`, p.max, 'n', 'Bán tối đa ' + p.name, 'placeholder="không giới hạn"')}</td>${d.res.map((r, k) => `<td>${inp(`use.${i}.${k}`, d.use[i][k], 'n', `${r.name} cho một ${p.name}`)}</td>`).join('')}<td>${d.products.length > 1 ? del('del-prod', i, 'Xóa ' + p.name) : ''}</td></tr>`).join('')}</tbody>
+      <tfoot><tr><th scope="row">Đang có</th><td></td><td></td>${d.res.map((r, k) => `<td>${inp(`res.${k}.limit`, r.limit, 'n', 'Lượng ' + r.name + ' đang có')}</td>`).join('')}<td></td></tr></tfoot></table></div>
+      <div class="tools"><button type="button" class="btn btn--line" data-act="add-prod">Thêm sản phẩm</button><button type="button" class="btn btn--line" data-act="add-res">Thêm nguồn lực</button><button type="button" class="btn btn--line" data-act="del-res"${d.res.length > 1 ? '' : ' disabled'}>Bớt nguồn lực cuối</button></div>`,
+
+    fin: d => {
+      const f = (k, label, hint, show = true, cls = 'n') => show ? field(d, k, label, hint, cls) : '';
+      const sel = (k, label, opts) => `<label class="field"><span>${label}</span><select data-k="${k}" data-rerender>${opts.map(([v, t]) => `<option value="${v}"${d[k] === v ? ' selected' : ''}>${t}</option>`).join('')}</select></label>`;
+      if (d.kind === 'retire') return `<fieldset><legend>Đóng góp và rút tiền</legend><div class="fields">${f('ys', 'Số năm để dành')}${f('yw', 'Số năm rút tiền')}${f('draw', 'Rút mỗi năm')}${sel('wt', 'Thời điểm rút', [['begin', 'Đầu năm'], ['end', 'Cuối năm']])}
+        ${sel('mode', 'Cách để dành', [['step', 'Tăng đều một số tiền mỗi năm'], ['pct', 'Cùng một tỷ lệ lương mỗi năm']])}${f('inc', 'Mỗi năm để dành thêm', '', d.mode !== 'pct')}${f('salary', 'Lương năm 1', '', d.mode === 'pct')}${f('sg', 'Lương tăng mỗi năm', '%', d.mode === 'pct')}</div></fieldset>
+        <fieldset><legend>Lợi suất đầu tư</legend><div class="fields">${f('r1', 'Lợi suất giai đoạn đầu', '% mỗi năm')}${f('y1', 'Số năm giai đoạn đầu')}${f('r2', 'Lợi suất các năm sau', '% mỗi năm')}</div></fieldset>`;
+      return `<fieldset><legend>Khoản vay</legend><div class="fields">${f('principal', 'Số tiền vay')}${f('rate', 'Lãi suất năm', '%')}${f('n', 'Số tháng')}${sel('timing', 'Thời điểm trả', [['end', 'Cuối tháng'], ['begin', 'Đầu tháng']])}${f('balloon', 'Khoản trả thêm cuối kỳ', 'nhập 0 nếu không có')}</div></fieldset>
+        <fieldset><legend>Khoản trả thay đổi theo thời gian</legend><div class="fields">${f('step', 'Mỗi tháng trả hơn tháng trước')}${f('growth', 'Đầu mỗi năm khoản trả tăng', '%')}${f('bumps', 'Các tháng khoản trả tăng bậc', 'ví dụ 7, 13, 19', true, 'list')}${f('bumpAmt', 'Mỗi bậc tăng thêm')}${f('firstK', 'Số tháng đầu trả theo tỷ lệ', 'ví dụ 30')}${f('firstRatio', 'Tỷ lệ so với các tháng sau', 'ví dụ 0.5')}</div></fieldset>`;
+    },
+    lpText: d => `<label class="visually-hidden" for="lp-text-${d._id || 0}">Mô hình LP</label><textarea id="lp-text-${d._id || 0}" class="code" data-k="text" spellcheck="false" rows="${d._id ? 8 : 14}">${esc(d.text)}</textarea>`
+  };
+
+  const VIEWS = {
+    'nhan-su': d => TBL.shifts(d),
+    'van-tai': d => TBL.shipOpts(d) + TBL['van-tai'](d),
+    'du-an': d => TBL['du-an'](d) + TBL.logic(d),
+    'tai-chinh': d => `<div class="seg" role="group" aria-label="Loại bài"><button type="button" data-act="kind" data-v="loan" aria-pressed="${d.kind !== 'retire'}">Khoản vay</button><button type="button" data-act="kind" data-v="retire" aria-pressed="${d.kind === 'retire'}">Tiết kiệm nghỉ hưu</button></div>` + TBL.fin(d),
+    lp: d => TBL.lpText(d)
+  };
+
+  const picker = tab => {
+    const st = S[tab], m = meta(tab);
+    const opts = LP.PRESETS.filter(p => p.tab === tab).map(p => `<option value="${p.id}"${p.id === st.pid ? ' selected' : ''}>${esc(p.src)}: ${esc(p.title)}${p.book != null ? ' (có đáp án sách)' : ''}</option>`).join('');
+    return `<div class="pick"><label for="pick-${tab}">Bài mẫu</label><select id="pick-${tab}" data-pick="${tab}">${P(st.pid) ? '' : '<option selected>Bài của bạn</option>'}${opts}</select></div>
+      <p class="intro"><span class="muted">${esc(m.note || '')}</span> <span class="muted" id="dirty-${tab}">${st.dirty ? 'Đã sửa so với bài mẫu.' : ''}</span></p>`;
+  };
+  const actions = tab => `<div class="tools"><button type="button" class="btn btn--solve" data-act="solve">Giải</button><span class="grow"></span><button type="button" class="btn btn--line" data-act="undo"${undo[tab] ? '' : ' disabled'}>Hoàn tác</button><button type="button" class="btn btn--line" data-act="reset"${P(S[tab].pid) ? '' : ' disabled'}>Về bài mẫu</button></div>`;
+  function renderTab(tab) {
+    $('#in-' + tab).innerHTML = picker(tab) + VIEWS[tab](S[tab].data) + actions(tab);
+    if (!R[tab]) renderOut(tab);
+  }
+
+  /* ---------- kết quả: con số, khuyến nghị, kịch bản nếu… thì… ---------- */
+  function solveData(tab, data) {
+    let model = null, sol;
+    try { model = LP.build(tab, data); sol = LP.solve(model); } catch (e) { sol = { status: 'error', msg: e.message }; }
+    return { model, sol };
+  }
+  // Khoản vay có đúng một khoản trả khớp số dư cuối, nên không nói "nhỏ nhất"
+  const suffix = (sense, d) => d && d.kind === 'loan' ? '' : sense === 'max' ? ' lớn nhất' : ' nhỏ nhất';
+  const unitOf = (data, m) => isPct(data) ? '%' : (m.unit || '');
+  const money = unit => v => fmtN(v) + (unit ? ' ' + unit : '');
+  const gainLine = (A, sense, U) => {
+    if (!A || !A.baseline || !(A.baseline.diff > 1e-6)) return '';
+    const pct = A.baseline.value ? ' (' + fmtN(A.baseline.diff / Math.abs(A.baseline.value) * 100) + '%)' : '';
+    return `<p class="gain">${sense === 'min' ? 'Tiết kiệm' : 'Thêm'} ${U(A.baseline.diff)}${pct} so với ${esc(lcFirst(A.baseline.label.replace('Cách làm tay: ', 'cách làm tay, ')))}</p>`;
+  };
+  const bookLine = (book, obj, unit) => book ? `<p class="cmp">${Math.abs(obj - book.book) < 0.006 ? '<span class="ok">Khớp</span>' : '<span class="bad">Lệch</span>'} đáp án Excel Solver in trong sách: ${fmtN(book.book)} ${esc(unit)}</p>` : '';
+  const listHTML = (title, items, cls) => items.length ? `<h3 class="sec">${title}</h3><ul class="plan ${cls || ''}">${items.slice(0, 10).map(i => `<li>${esc(i)}</li>`).join('')}${items.length > 10 ? `<li class="muted">và ${items.length - 10} dòng nữa</li>` : ''}</ul>` : '';
+  const recsHTML = A => A && A.recs.length ? `<h3 class="sec">Khuyến nghị</h3><ol class="recs">${A.recs.map(r => `<li>${esc(r)}</li>`).join('')}</ol>` : '';
+  const scenHTML = (A, U) => A && A.scen.length ? `<h3 class="sec">Nếu… thì…</h3><div class="scroll"><table class="scen"><thead><tr><th scope="col">Nếu</th><th scope="col" class="n">Thì kết quả là</th><th scope="col" class="n">Chênh lệch</th></tr></thead><tbody>${A.scen.map(s => `<tr><td>${esc(s.label)}${s.note ? `<small>${esc(s.note)}</small>` : ''}</td><td class="n">${s.obj != null ? U(s.obj) : s.status === 'infeasible' ? 'Không khả thi' : 'Không giải được'}</td><td class="n${s.good ? ' up' : s.bad ? ' down' : ''}">${s.delta != null ? sign(s.delta) : ''}</td></tr>`).join('')}</tbody></table></div><p class="legend">Xanh: tốt hơn phương án hiện tại. Đỏ: xấu hơn.</p>` : '';
+  const modelBox = (model, tab) => {
+    const nv = new Set([...Object.keys(model.obj), ...model.cons.flatMap(c => Object.keys(c.coefs))]).size;
+    return `<details class="model"><summary>Mô hình LP đã dựng: ${nv} biến, ${model.cons.length} ràng buộc</summary>${tab === 'tai-chinh' ? '<p>Số dư mỗi kỳ là hàm tuyến tính của biến quyết định, giống các ô công thức trong Excel, nên Solver chỉ còn một ô thay đổi.</p>' : ''}<pre>${esc(LP.toText(model))}</pre><div class="tools"><button type="button" class="btn btn--line" data-act="copy">Sao chép</button></div></details>`;
+  };
+
+  function runSolve(tab) {
+    const st = S[tab], m = meta(tab), r = { ...solveData(tab, st.data), meta: m, dirty: st.dirty, data: clone(st.data), stale: false };
+    if (r.sol.status === 'optimal') { try { r.A = LP.analyze(tab, r.data, r.model, r.sol, unitOf(r.data, m)); } catch (e) { r.A = null; } }
+    R[tab] = r;
+    renderOut(tab);
+  }
+  function figure(r) {
+    const { sol, meta: m, model } = r, unit = unitOf(r.data, m);
+    let cmp;
+    if (m.book != null && !r.dirty) cmp = Math.abs(sol.obj - m.book) < 0.006 ? `<span class="ok">Khớp</span> đáp án Excel Solver in trong sách: ${fmtN(m.book)} ${esc(unit)}` : `<span class="bad">Lệch</span> so với đáp án sách: ${fmtN(m.book)} ${esc(unit)}`;
+    else if (m.book != null) cmp = `Số liệu đã sửa nên không so với đáp án sách (${fmtN(m.book)} ${esc(m.unit)}).`;
+    else cmp = 'Sách không in đáp án bài này. Nghiệm đã được tự kiểm tra lại với mọi ràng buộc.';
+    return `<div class="result ticks"><p class="fig-label">${esc(m.objName)}${suffix(model.sense, r.data)}</p><p class="fig-value">${fmtN(sol.obj)}<span class="u">${esc(unit)}</span></p>${gainLine(r.A, model.sense, money(unit))}<p class="cmp">${cmp}</p></div>`;
+  }
+  const meterRows = rows => `<div class="meters">${rows.map(c => { const top = Math.max(Math.abs(c.lhs), Math.abs(c.rhs), 1e-9); const tight = Math.abs(c.lhs - c.rhs) <= 1e-6 * (1 + Math.abs(c.rhs)); return `<div class="meter-row"><span title="${esc(c.label || c.name)}">${esc(c.label || c.name)}</span><span class="meter"><i class="${tight ? 'tight' : ''}" style="width:${Math.min(100, Math.abs(c.lhs) / top * 100).toFixed(1)}%"></i></span><span class="n">${fmtN(c.lhs)} / ${fmtN(c.rhs)}</span></div>`; }).join('')}</div><p class="legend">Thanh xanh chanh: ràng buộc chặt, đã dùng hết giới hạn.</p>`;
+  const schedTable = (head, rows) => `<div class="long scroll"><table><thead><tr>${head.map((h, i) => `<th scope="col"${i ? ' class="n"' : ''}>${h}</th>`).join('')}</tr></thead><tbody>${rows.map(r => `<tr>${r.map((v, i) => `<td${i ? ' class="n"' : ''}>${v}</td>`).join('')}</tr>`).join('')}</tbody></table></div>`;
+
+  const DETAIL = {
+    'nhan-su': (r, x) => `<h3 class="sec">Phương án</h3><div class="scroll"><table><thead><tr><th scope="col">Ca</th><th scope="col" class="n">Số lượng</th><th scope="col" class="n">Chi phí</th></tr></thead><tbody>${r.data.shifts.map((s, i) => { const v = x['x' + (i + 1)] || 0; return `<tr><td>${esc(s.name)}</td><td class="n${v ? '' : ' zero'}">${fmtN(v)}</td><td class="n${v ? '' : ' zero'}">${fmtN(v * LP.num(s.cost))}</td></tr>`; }).join('')}</tbody></table></div>
+      <h3 class="sec">Đáp ứng từng khoảng</h3>${meterRows(r.sol.rows.filter(c => c.name.startsWith('can_')))}`,
+    'van-tai': (r, x) => { const d = r.data; const rowSum = i => d.demand.reduce((s, t, j) => s + (x[`x${i + 1}_${j + 1}`] || 0), 0), colSum = j => d.supply.reduce((s, t, i) => s + (x[`x${i + 1}_${j + 1}`] || 0), 0);
+      return `<h3 class="sec">Lượng gửi</h3><div class="scroll"><table><thead><tr><th scope="col">Từ / đến</th>${d.demand.map(t => `<th scope="col" class="n">${esc(t.name)}</th>`).join('')}<th scope="col" class="n">Đã gửi / công suất</th></tr></thead><tbody>${d.supply.map((s, i) => `<tr><th scope="row">${esc(s.name)}</th>${d.demand.map((t, j) => { const v = x[`x${i + 1}_${j + 1}`] || 0; return `<td class="n${v ? ' picked' : ' zero'}">${v ? fmtN(v) : '0'}</td>`; }).join('')}<td class="n">${fmtN(rowSum(i))} / ${fmtN(LP.num(s.cap))}</td></tr>`).join('')}</tbody><tfoot><tr><th scope="row">Đã nhận</th>${d.demand.map((t, j) => `<td class="n">${fmtN(colSum(j))}</td>`).join('')}<td></td></tr></tfoot></table></div>`; },
+    'du-an': (r, x) => { const d = r.data, chosen = d.projects.filter((p, i) => x['x' + (i + 1)] === 1);
+      return `<h3 class="sec">Chọn ${chosen.length} trên ${d.projects.length} dự án</h3><p class="picked">${chosen.map(p => esc(p.name)).join(', ') || 'Không chọn dự án nào.'}</p>
+      <h3 class="sec">Nguồn lực đã dùng</h3>${meterRows(r.sol.rows.filter(c => c.name.startsWith('nguonluc_')))}${r.sol.rows.some(c => c.name.startsWith('dieukien_')) ? `<h3 class="sec">Điều kiện thêm</h3><ul class="help">${r.sol.rows.filter(c => c.name.startsWith('dieukien_')).map(c => `<li>${esc(c.label)}: thỏa</li>`).join('')}</ul>` : ''}`; },
+    'tai-chinh': (r) => {
+      const d = r.data;
+      if (d.kind === 'retire') {
+        const rows = LP.retireSchedule(d, r.sol.obj);
+        return `<div class="chart"><svg role="img" aria-label="Số dư quỹ hưu theo năm" data-chart="Năm"></svg></div><h3 class="sec">Bảng theo năm</h3>${schedTable(['Năm', 'Đầu năm', 'Để dành', 'Lợi suất', 'Rút', 'Cuối năm'], rows.map(y => [y.t, fmtN(y.beg), fmtN(y.c), fmtN(y.r * 100) + '%', fmtN(y.w), fmtN(y.end)]))}`;
+      }
+      const rows = LP.loanSchedule(d, r.sol.obj);
+      return `<div class="chart"><svg role="img" aria-label="Dư nợ theo tháng" data-chart="Tháng"></svg></div><h3 class="sec">Lịch trả nợ</h3>${schedTable(['Tháng', 'Đầu tháng', 'Khoản trả', 'Tiền lãi', 'Cuối tháng'], rows.map(y => [y.t, fmtN(y.beg), fmtN(y.pay), fmtN(y.interest), fmtN(y.end)]))}`;
+    },
+    lp: (r, x) => `<h3 class="sec">Giá trị các biến</h3><div class="scroll"><table><thead><tr><th scope="col">Biến</th><th scope="col" class="n">Giá trị</th></tr></thead><tbody>${Object.entries(x).map(([v, val]) => `<tr><td>${esc(v)}</td><td class="n${val ? ' picked' : ' zero'}">${fmtN(val)}</td></tr>`).join('')}</tbody></table></div>
+      <h3 class="sec">Ràng buộc</h3><div class="scroll"><table><thead><tr><th scope="col">Tên</th><th scope="col" class="n">Vế trái</th><th scope="col"></th><th scope="col" class="n">Vế phải</th><th scope="col" class="n">Phần dư</th></tr></thead><tbody>${r.sol.rows.map(c => `<tr><td>${esc(c.name)}</td><td class="n">${fmtN(c.lhs)}</td><td>${esc(c.op)}</td><td class="n">${fmtN(c.rhs)}</td><td class="n">${fmtN(Math.abs(c.rhs - c.lhs))}</td></tr>`).join('')}</tbody></table></div>`
+  };
+
+  function renderOut(tab) {
+    const r = R[tab], el = $('#out-' + tab);
+    if (!r) { el.innerHTML = '<p class="muted">Bấm Giải để xem phương án tối ưu.</p>'; return; }
+    let h = r.stale ? '<p class="stale-note">Số liệu đã thay đổi. Bấm Giải để cập nhật.</p>' : '';
+    if (r.sol.status !== 'optimal') {
+      const d = r.data, extra = tab === 'van-tai' && r.sol.status === 'infeasible' && d.supply.reduce((s, x) => s + LP.num(x.cap), 0) < d.demand.reduce((s, x) => s + LP.num(x.need), 0) ? ' Tổng công suất nhỏ hơn tổng nhu cầu: thêm một dòng "Thiếu hụt" như bài 4 chương 69, hoặc đổi lượng nhận thành ≤ nhu cầu.' : '';
+      h += `<div class="alert" role="alert"><b>${STATUS[r.sol.status]}</b><p>${esc(r.sol.msg + extra)}</p></div>`;
+    } else h += figure(r) + recsHTML(r.A) + scenHTML(r.A, money(unitOf(r.data, r.meta))) + DETAIL[tab](r, r.sol.x);
+    if (r.model) h += modelBox(r.model, tab).replace('</div></details>', `${tab !== 'lp' ? '<button type="button" class="btn btn--line" data-act="to-lp">Mở trong Mô hình LP</button>' : ''}</div></details>`);
+    el.innerHTML = h;
+    el.classList.toggle('stale', !!r.stale);
+    const svg = el.querySelector('[data-chart]');
+    if (svg) {
+      const d = r.data, rows = d.kind === 'retire' ? LP.retireSchedule(d, r.sol.obj) : LP.loanSchedule(d, r.sol.obj);
+      svg._pts = [[0, d.kind === 'retire' ? 0 : LP.num(d.principal)], ...rows.map(y => [y.t, Math.abs(y.end) < 1e-6 ? 0 : y.end])];
+      chartRO.disconnect(); chartRO.observe(svg);
+    }
+  }
+
+  const compact = new Intl.NumberFormat('vi-VN', { notation: 'compact', maximumFractionDigits: 1 });
+  const chartRO = new ResizeObserver(es => es.forEach(e => drawChart(e.target)));
+  function drawChart(s) {
+    const pts = s._pts, W = s.clientWidth, H = s.clientHeight;
+    if (!pts || W < 50 || H < 50) return;
+    const L = W < 420 ? 44 : 60, Rr = 10, T = 10, B = 26, max = Math.max(1, ...pts.map(p => p[1])), min = Math.min(0, ...pts.map(p => p[1]));
+    const X = i => L + (W - L - Rr) * i / Math.max(1, pts.length - 1), Y = v => T + (H - T - B) * (1 - (v - min) / (max - min || 1));
+    const line = pts.map((p, i) => `${i ? 'L' : 'M'}${X(i).toFixed(1)},${Y(p[1]).toFixed(1)}`).join('');
+    const ticks = [min, (min + max) / 2, max].map(v => `<line class="ch-grid" x1="${L}" x2="${W - Rr}" y1="${Y(v)}" y2="${Y(v)}"/><text x="${L - 8}" y="${Y(v) + 4}" text-anchor="end">${compact.format(v)}</text>`).join('');
+    const lab = s.dataset.chart, last = pts[pts.length - 1];
+    s.innerHTML = `${ticks}<path class="ch-area" d="${line}L${X(pts.length - 1)},${Y(min)}L${X(0)},${Y(min)}Z"/><path class="ch-line" d="${line}"/><circle class="ch-dot" cx="${X(pts.length - 1)}" cy="${Y(last[1])}" r="3.5"/>
+      <text x="${L}" y="${H - 6}">${lab} ${pts[0][0]}</text><text x="${W - Rr}" y="${H - 6}" text-anchor="end">${lab} ${last[0]}</text>`;
+  }
+
+  /* ---------- sửa số liệu: một bộ xử lý cho cả công cụ và bảng trong trợ lý ---------- */
+  const CW = {}; // bảng nhập trong khung chat
+  function bound(el) {
+    const host = el.closest('[data-bind]'); if (!host) return null;
+    const [kind, key] = host.dataset.bind.split(':');
+    if (kind === 't') return { kind, key, host, data: S[key].data };
+    const w = CW[key];
+    return w ? { kind, key, host, data: w.data, w } : null;
+  }
+  const rerender = b => { if (b.kind === 't') renderTab(b.key); else b.host.innerHTML = b.w.html(b.data); };
+  const setPath = (o, path, v) => { const ks = path.split('.'), last = ks.pop(); ks.reduce((a, k) => a[k], o)[last] = v; };
+  function markDirty(tab) {
+    S[tab].dirty = true; save();
+    const note = $('#dirty-' + tab); if (note) note.textContent = P(S[tab].pid) ? 'Đã sửa so với bài mẫu.' : '';
+    if (R[tab] && !R[tab].stale) { R[tab].stale = true; renderOut(tab); }
+  }
+  document.addEventListener('input', e => {
+    const el = e.target; if (!el.dataset || !el.dataset.k) return;
+    const b = bound(el); if (!b) return;
+    setPath(b.data, el.dataset.k, el.type === 'checkbox' ? el.checked : el.value);
+    if (el.classList.contains('n')) el.setAttribute('aria-invalid', String(el.value.trim() !== '' && Number.isNaN(LP.num(el.value))));
+    if (b.kind === 't') markDirty(b.key);
+  });
+  document.addEventListener('change', e => {
+    const el = e.target;
+    if (el.dataset && el.dataset.pick) { const tab = el.dataset.pick; snap(tab); S[tab] = fresh(tab, el.value); save(); renderTab(tab); runSolve(tab); return; }
+    if (el.dataset && 'rerender' in el.dataset) { const b = bound(el); if (b) rerender(b); }
+  });
+  const blankRow = n => Array(n).fill(0);
+  const ACTS = {
+    solve: tab => { runSolve(tab); if (matchMedia('(max-width: 60rem)').matches) $('#out-' + tab).scrollIntoView({ block: 'start' }); },
+    undo: tab => { if (!undo[tab]) return; S[tab] = undo[tab]; undo[tab] = null; save(); renderTab(tab); runSolve(tab); },
+    reset: tab => { if (!P(S[tab].pid)) return; snap(tab); S[tab] = fresh(tab, S[tab].pid); save(); renderTab(tab); runSolve(tab); },
+    'add-shift': (tab, d) => d.shifts.push({ name: 'Ca ' + (d.shifts.length + 1), cost: 1, max: '', cover: blankRow(d.periods.length) }),
+    'del-shift': (tab, d, i) => d.shifts.splice(i, 1),
+    'add-period': (tab, d) => { d.periods.push({ name: 'Khoảng ' + (d.periods.length + 1), need: 0 }); (d.shifts || []).forEach(s => s.cover.push(0)); },
+    'del-period': (tab, d) => { if (d.periods.length < 2) return false; d.periods.pop(); (d.shifts || []).forEach(s => { s.cover.length = d.periods.length; }); },
+    'del-period-at': (tab, d, i) => { if (d.periods.length < 2) return false; d.periods.splice(i, 1); (d.shifts || []).forEach(s => s.cover.splice(i, 1)); },
+    'gen-consec': (tab, d) => { const k = Math.round(LP.num($('#consec-k').value)); if (!(k >= 1 && k <= d.periods.length)) { $('#consec-k').setAttribute('aria-invalid', 'true'); return false; } d.shifts = LP.consecutiveShifts(d.periods.map(p => p.name), k, $('#consec-cyc').checked); },
+    'add-sup': (tab, d) => { d.supply.push({ name: 'Nơi gửi ' + (d.supply.length + 1), cap: 0 }); d.cost.push(d.demand.map(() => '')); },
+    'del-sup': (tab, d, i) => { if (d.supply.length < 2) return false; d.supply.splice(i, 1); d.cost.splice(i, 1); },
+    'add-dem': (tab, d) => { d.demand.push({ name: 'Nơi nhận ' + (d.demand.length + 1), need: 0 }); d.cost.forEach(r => r.push('')); },
+    'del-dem': (tab, d) => { if (d.demand.length < 2) return false; d.demand.pop(); d.cost.forEach(r => r.pop()); },
+    'add-proj': (tab, d) => { d.projects.push({ name: 'Dự án ' + (d.projects.length + 1), value: 0 }); d.use.push(blankRow(d.res.length)); },
+    'del-proj': (tab, d, i) => { if (d.projects.length < 2) return false; d.projects.splice(i, 1); d.use.splice(i, 1); },
+    'add-prod': (tab, d) => { d.products.push({ name: 'Sản phẩm ' + (d.products.length + 1), value: 0, max: '' }); d.use.push(blankRow(d.res.length)); },
+    'del-prod': (tab, d, i) => { if (d.products.length < 2) return false; d.products.splice(i, 1); d.use.splice(i, 1); },
+    'add-res': (tab, d) => { d.res.push({ name: 'Nguồn lực ' + (d.res.length + 1), limit: 0 }); d.use.forEach(r => r.push(0)); },
+    'del-res': (tab, d) => { if (d.res.length < 2) return false; d.res.pop(); d.use.forEach(r => r.pop()); },
+    'add-logic': (tab, d) => { (d.logic = d.logic || []).push({ type: 'if', a: 1, b: 2, set: '1-' + d.projects.length, k: 1 }); },
+    'del-logic': (tab, d, i) => d.logic.splice(i, 1),
+    kind: (tab, d, i, btn) => { if (!tab) return false; d.kind = btn.dataset.v; S[tab].pid = btn.dataset.v === 'retire' ? 'retire' : 'pmt'; S[tab].data = { ...LOANDEF, ...RETDEF, ...clone(P(S[tab].pid).data) }; S[tab].dirty = false; R[tab] = null; renderTab(tab); runSolve(tab); return false; }
+  };
+  document.addEventListener('click', e => {
+    const btn = e.target.closest('[data-act], [data-goal]'); if (!btn || btn.disabled) return;
+    if (btn.dataset.goal) return goal(btn.dataset.goal, btn);
+    const act = btn.dataset.act;
+    if (CHAT_ACTS[act]) return CHAT_ACTS[act](btn);
+    if (act === 'copy') {
+      const pre = btn.closest('details').querySelector('pre');
+      navigator.clipboard.writeText(pre.textContent).then(() => { btn.textContent = 'Đã sao chép'; setTimeout(() => { btn.textContent = 'Sao chép'; }, 1500); })
+        .catch(() => { getSelection().selectAllChildren(pre); btn.textContent = 'Đã chọn sẵn, nhấn Ctrl+C'; });
+      return;
+    }
+    if (act === 'to-lp') { const tab = btn.closest('[data-view]').dataset.view; toLP(LP.toText(R[tab].model), R[tab].meta); return; }
+    const b = bound(btn); if (!b) return;
+    if (b.kind === 't' && ['solve', 'undo', 'reset'].includes(act)) return ACTS[act](b.key);
+    if (!ACTS[act]) return;
+    if (b.kind === 't') {
+      const prev = undo[b.key];
+      undo[b.key] = clone(S[b.key]);
+      if (ACTS[act](b.key, b.data, +btn.dataset.i, btn) === false) { if (act !== 'kind') undo[b.key] = prev; return; }
+      markDirty(b.key); renderTab(b.key);
+    } else if (ACTS[act](null, b.data, +btn.dataset.i, btn) !== false) rerender(b);
+  });
+  document.addEventListener('keydown', e => {
+    if (e.key === 'Enter' && (e.ctrlKey || e.metaKey) && e.target.closest && e.target.closest('.ws')) { e.preventDefault(); runSolve(e.target.closest('[data-view]').dataset.view); }
+  });
+  function toLP(text, m) {
+    snap('lp'); S.lp = { pid: 'tu-mau', data: { text }, dirty: false, meta: { objName: m.objName, unit: m.unit } }; save(); R.lp = null;
+    if (location.hash === '#lp') route(); else location.hash = 'lp';
+  }
+
+  /* ---------- trợ lý: hỏi như người tư vấn, chạy bằng luật, không gọi AI ---------- */
+  const chat = $('#chat'), log = $('#log'), ask = $('#ask');
+  const OPTS = {}, RS = [];
+  let conv = null, seq = 0;
+  const NAME = { 'nhan-su': 'xếp ca nhân viên', 'van-tai': 'vận tải và phân phối', 'du-an': 'chọn dự án đầu tư', mix: 'chọn sản lượng sản phẩm', loan: 'khoản vay', retire: 'tiết kiệm nghỉ hưu' };
+  const LABEL = { 'nhan-su': 'Xếp ca nhân viên', 'van-tai': 'Vận tải, phân phối', 'du-an': 'Chọn dự án', mix: 'Sản lượng sản phẩm', loan: 'Khoản vay', retire: 'Nghỉ hưu' };
+  const errText = e => typeof e === 'string' ? e : e.message;
+  const show = el => requestAnimationFrame(() => el.scrollIntoView({ block: el.offsetHeight > innerHeight * 0.55 ? 'start' : 'end' }));
+  const setEmpty = () => chat.classList.toggle('empty', !log.children.length);
+
+  function say(html, o = {}) {
+    const div = document.createElement('div');
+    div.className = 'msg bot';
+    let h = /^\s*</.test(html) ? html : `<p>${html}</p>`;
+    if (o.widget) {
+      h += `<div class="cw${o.step ? ' cw--step' : ''}" data-bind="c:${o.widget}">${CW[o.widget].html(CW[o.widget].data)}</div>`;
+      if (o.done) h += `<div class="acts"><button type="button" class="btn" data-act="cw-done" data-cw="${o.widget}">${esc(o.done)}</button></div>`;
+      if (o.resolve) h += `<div class="acts"><button type="button" class="btn" data-act="cw-solve" data-cw="${o.widget}">Giải lại</button></div>`;
+    }
+    if (o.choices && o.choices.length) {
+      const id = ++seq; OPTS[id] = o.choices;
+      h += `<div class="opts">${o.choices.map((c, i) => `<button type="button" class="opt${c.primary ? ' opt--main' : ''}" data-act="opt" data-o="${id}" data-i="${i}">${esc(c.label)}</button>`).join('')}</div>`;
+    }
+    if (o.hint) h += `<p class="hint">${esc(o.hint)}</p>`;
+    div.innerHTML = h;
+    log.append(div); setEmpty(); show(div);
+    return div;
+  }
+  function me(text) {
+    log.querySelectorAll('.opts:not(.done)').forEach(g => { g.classList.add('done'); g.querySelectorAll('button').forEach(b => { b.disabled = true; }); });
+    const div = document.createElement('div');
+    div.className = 'msg me'; div.textContent = text;
+    log.append(div); setEmpty(); show(div);
+  }
+  const lockCW = id => { const host = log.querySelector(`[data-bind="c:${id}"]`); if (!host) return; host.classList.add('locked'); host.querySelectorAll('input, select, textarea, button').forEach(x => { x.disabled = true; }); const b = log.querySelector(`[data-act="cw-done"][data-cw="${id}"]`); if (b) b.disabled = true; };
+  const newCW = (data, html, extra) => { const id = ++seq; CW[id] = { data, html, ...extra }; return id; };
+
+  /* số liệu gõ trong chat */
+  const MONEY = { ty: 'tỷ', ti: 'tỷ', trieu: 'tr', tr: 'tr', nghin: 'k', ngan: 'k', k: 'k' };
+  function firstNum(s) {
+    const t = LP.fold(s), m = t.match(/(-?\d+(?:[.,]\d+)*)\s*(ty|ti|trieu|tr|nghin|ngan|k)?(?![a-z])/);
+    if (!m) return { v: NaN, t };
+    return { v: LP.num(m[1] + (m[2] ? MONEY[m[2]] : '')), t };
+  }
+  const posMoney = s => { const { v } = firstNum(s); if (!(v > 0)) throw 'Gõ một số tiền lớn hơn 0, ví dụ 500 triệu hoặc 10.000.'; return v; };
+  const nonNeg = s => { const { v } = firstNum(s); if (!(v >= 0)) throw 'Gõ một số không âm.'; return v; };
+  const rateOf = s => { const { v, t } = firstNum(s); if (!(v >= 0 && v < 100)) throw 'Gõ lãi suất dạng phần trăm, ví dụ 9 hoặc 0,8%/tháng.'; return /(thang|month)/.test(t) ? v * 12 : v; };
+  const monthsOf = s => { const { v, t } = firstNum(s); const n = Math.round(/(nam|year)/.test(t) ? v * 12 : v); if (!(n >= 1 && n <= 1200)) throw 'Gõ thời hạn, ví dụ 36 tháng hoặc 5 năm.'; return n; };
+  const yearsOf = s => { const { v } = firstNum(s); const n = Math.round(v); if (!(n >= 1 && n <= 100)) throw 'Gõ số năm, ví dụ 20.'; return n; };
+  const badCells = (pairs) => pairs.filter(([v, label, blankOk, anySign]) => !((blankOk && String(v == null ? '' : v).trim() === '') || (anySign ? isFinite(LP.num(v)) : LP.num(v) >= 0))).map(p => p[1]);
+  const cellsMsg = bad => bad.length ? `Còn ô trống hoặc chưa phải số: ${bad.slice(0, 4).join(', ')}${bad.length > 4 ? '…' : ''}. Sửa rồi bấm Xong lại.` : null;
+  const fromFile = c => c.src === 'file' ? 'Đây là bảng mình đọc từ file: kiểm tra, sửa chỗ sai, rồi bấm Xong.' : '';
+
+  const FLOW = {
+    'nhan-su': {
+      intro: 'Mình sẽ tìm lịch làm việc rẻ nhất mà ngày nào cũng đủ người, giống ví dụ Bank 24 ở chương 68.',
+      init: d => ({ periods: d && d.periods ? d.periods : LP.DAYS.map((name, j) => ({ name, need: d && d.needs ? d.needs[j] : [17, 13, 15, 17, 9, 9, 12][j] })), k: (d && d.k) || 5, cost: d && d.cost != null ? d.cost : '' }),
+      steps: [
+        { id: 'k', ask: c => ({ text: 'Mỗi nhân viên làm mấy ngày liên tiếp rồi được nghỉ?', choices: [['5 ngày, nghỉ 2', 5, true], ['6 ngày, nghỉ 1', 6], ['4 ngày, nghỉ 3', 4]], hint: 'Hoặc gõ một số.' }),
+          parse: (s, c) => { const k = Math.round(firstNum(s).v); if (!(k >= 1 && k <= c.periods.length)) throw `Gõ một số từ 1 đến ${c.periods.length}.`; return k; }, set: (c, v) => { c.k = v; } },
+        { id: 'needs', ask: c => ({ text: fromFile(c) || 'Mỗi ngày cần tối thiểu bao nhiêu người? Số đang điền là ví dụ Bank 24 trong sách, sửa thành số của bạn.', widget: [c, TBL.need] }),
+          parse: (s, c) => { const v = LP.list(s); if (v.length !== c.periods.length || v.some(x => !(x >= 0))) throw `Gõ đúng ${c.periods.length} số, hoặc sửa thẳng trong bảng.`; return v; },
+          set: (c, v) => { if (v) v.forEach((n, j) => { c.periods[j].need = n; }); },
+          check: c => cellsMsg(badCells(c.periods.map(p => [p.need, 'Số người cần ở ' + p.name]))) },
+        { id: 'cost', ask: () => ({ text: 'Mỗi nhân viên tốn bao nhiêu một tuần? Nếu chỉ cần thuê ít người nhất, chọn bỏ qua.', choices: [['Bỏ qua, chỉ cần ít người nhất', '', true]], hint: 'Hoặc gõ số tiền.' }), parse: s => posMoney(s), set: (c, v) => { c.cost = v; } }
+      ],
+      make: c => {
+        const n = c.periods.length, k = Math.round(LP.num(c.k)), cost = String(c.cost == null ? '' : c.cost).trim() === '' ? '' : LP.num(c.cost);
+        if (!(k >= 1 && k <= n)) throw new Error('Số ngày làm liên tiếp phải từ 1 đến ' + n + '.');
+        return { tab: 'nhan-su', data: { integer: true, periods: c.periods.map(p => ({ ...p })), shifts: LP.consecutiveShifts(c.periods.map(p => p.name), k, n === 7).map(s => ({ ...s, cost: cost === '' ? 1 : cost })) },
+          meta: cost === '' ? { objName: 'Số nhân viên cần', unit: 'người' } : { objName: 'Chi phí nhân sự mỗi tuần', unit: '' } };
+      },
+      edit: c => [c, d => TBL.need(d) + `<div class="fields">${field(d, 'k', 'Số ngày làm liên tiếp')}${field(d, 'cost', 'Chi phí một người mỗi tuần', 'để trống nếu chỉ đếm người')}</div>`]
+    },
+    'van-tai': {
+      intro: c => c.data.sense === 'max' ? 'Mình sẽ tìm cách phân phối hàng từ các nhà máy đến các thị trường để tổng lợi nhuận lớn nhất, giống bài 3 chương 69.' : 'Mình sẽ tìm cách chở hàng rẻ nhất từ các kho, nhà máy đến nơi nhận, giống ví dụ phân phối thuốc ở chương 69.',
+      init: d => { const sense = (d && d.sense) || 'min'; return { data: d && d.supply ? clone(d) : { ...clone(P('drug').data), sense, dop: sense === 'max' ? '<=' : '>=' } }; },
+      steps: [
+        { id: 'grid', ask: c => ({ text: fromFile(c) || `Điền bảng: mỗi dòng là một nơi gửi (kho, nhà máy) kèm công suất, mỗi cột là một nơi nhận kèm nhu cầu, mỗi ô là ${c.data.sense === 'max' ? 'lợi nhuận' : 'chi phí'} cho một đơn vị hàng. Để trống ô nếu không có tuyến đó. Số đang điền là ví dụ trong sách.`, widget: [c.data, TBL['van-tai']] }),
+          check: c => { const d = c.data; return cellsMsg(badCells([...d.supply.map(s => [s.cap, 'Công suất ' + s.name]), ...d.demand.map(t => [t.need, 'Nhu cầu ' + t.name]), ...d.supply.flatMap((s, i) => d.demand.map((t, j) => [d.cost[i][j], s.name + ' đến ' + t.name, true, true]))])); } },
+        { id: 'short', when: c => { const d = c.data; return d.sense !== 'max' && d.dop !== '<=' && !d.supply.some(s => s.short) && d.supply.reduce((a, s) => a + LP.num(s.cap), 0) < d.demand.reduce((a, t) => a + LP.num(t.need), 0) - 1e-9; },
+          ask: c => { const cap = c.data.supply.reduce((a, s) => a + LP.num(s.cap), 0), need = c.data.demand.reduce((a, t) => a + LP.num(t.need), 0); return { text: `Tổng công suất ${fmtN(cap)} ít hơn tổng nhu cầu ${fmtN(need)}, nên không thể giao đủ cho mọi nơi. Bạn muốn xử lý thế nào?`, choices: [['Tính chi phí thiếu hàng rồi giải', 'pen', true], ['Quay lại sửa bảng', 'back']] }; },
+          set: (c, v) => v === 'back' ? { goto: 'grid' } : undefined },
+        { id: 'penalty', when: c => { const d = c.data; return d.sense !== 'max' && d.dop !== '<=' && !d.supply.some(s => s.short) && d.supply.reduce((a, s) => a + LP.num(s.cap), 0) < d.demand.reduce((a, t) => a + LP.num(t.need), 0) - 1e-9; },
+          ask: () => ({ text: 'Mỗi đơn vị hàng thiếu gây thiệt hại bao nhiêu, ví dụ tiền phạt hợp đồng hoặc lợi nhuận mất đi? Mình sẽ thêm một nguồn ảo tên "Thiếu hàng" như bài 4 chương 69.', hint: 'Gõ một số.' }),
+          parse: s => nonNeg(s),
+          // Nguồn ảo đủ lớn để phủ mọi nhu cầu: nếu phạt rẻ hơn cước, để thiếu còn lợi hơn chở
+          set: (c, v) => { const d = c.data; d.supply.push({ name: 'Thiếu hàng', cap: d.demand.reduce((a, t) => a + LP.num(t.need), 0), short: true }); d.cost.push(d.demand.map(() => v)); } },
+        { id: 'dop', when: c => c.data.sense === 'max', ask: () => ({ text: 'Có bắt buộc giao đủ nhu cầu của từng nơi không?', choices: [['Không, chỉ bán tối đa bằng nhu cầu', '<=', true], ['Có, phải giao đủ', '>=']] }), set: (c, v) => { c.data.dop = v; } }
+      ],
+      make: c => ({ tab: 'van-tai', data: c.data, meta: { objName: c.data.sense === 'max' ? 'Tổng lợi nhuận' : 'Tổng chi phí vận chuyển', unit: '' } }),
+      edit: c => [c.data, d => TBL.shipOpts(d) + TBL['van-tai'](d)]
+    },
+    'du-an': {
+      intro: 'Mình sẽ chọn nhóm dự án có tổng NPV cao nhất mà không vượt vốn và nguồn lực, giống chương 70.',
+      init: d => ({ data: d && d.projects ? clone(d) : clone(P('nine').data), mode: null }),
+      steps: [
+        { id: 'grid', ask: c => ({ text: fromFile(c) || 'Điền bảng: mỗi dòng là một dự án với NPV và lượng vốn, nguồn lực nó cần; dòng cuối là giới hạn của từng nguồn lực. Số đang điền là bài 1 chương 70.', widget: [c.data, TBL['du-an']] }),
+          check: c => { const d = c.data; return cellsMsg(badCells([...d.projects.map(p => [p.value, 'NPV ' + p.name, false, true]), ...d.res.map(r => [r.limit, 'Giới hạn ' + r.name]), ...d.projects.flatMap((p, i) => d.res.map((r, k) => [d.use[i][k], r.name + ' của ' + p.name, true]))])); } },
+        { id: 'logic', ask: c => ({ text: (c.data.logic || []).length ? `Đã thêm ${c.data.logic.length} điều kiện. Còn điều kiện nào khác không?` : 'Giữa các dự án có điều kiện ràng buộc nào không?', choices: [['Không, giải luôn', 'none', true], ['Làm dự án này thì phải làm dự án kia', 'if'], ['Chỉ chọn tối đa vài dự án trong một nhóm', 'max'], ['Phải chọn ít nhất vài dự án trong một nhóm', 'min']] }),
+          set: (c, v) => { c.mode = v === 'none' ? null : v; } },
+        { id: 'logic-in', when: c => !!c.mode, ask: c => ({ text: c.mode === 'if' ? 'Gõ hai số thứ tự dự án. Ví dụ "4 5" nghĩa là làm dự án 4 thì phải làm dự án 5.' : `Gõ số dự án và nhóm. Ví dụ "2 trong 1-5" nghĩa là ${c.mode === 'max' ? 'tối đa' : 'ít nhất'} 2 dự án trong các dự án 1 đến 5.` }),
+          parse: (s, c) => {
+            const n = c.data.projects.length, nums = (s.match(/\d+/g) || []).map(Number);
+            if (c.mode === 'if') { if (nums.length < 2 || nums.slice(0, 2).some(x => x < 1 || x > n) || nums[0] === nums[1]) throw `Gõ hai số khác nhau từ 1 đến ${n}, ví dụ 4 5.`; return { type: 'if', a: nums[0], b: nums[1], set: '1-' + n, k: 1 }; }
+            const m = s.match(/(\d+)\D+(\d[\d\s,;-]*)/); if (!m) throw 'Gõ theo mẫu "2 trong 1-5".';
+            const set = m[2].trim(); LP.parseSet(set); return { type: c.mode, k: +m[1], set, a: 1, b: 2 };
+          },
+          set: (c, v) => { (c.data.logic = c.data.logic || []).push(v); c.mode = null; return { goto: 'logic' }; } }
+      ],
+      make: c => ({ tab: 'du-an', data: c.data, meta: { objName: 'Tổng NPV', unit: '' } }),
+      edit: c => [c.data, d => TBL['du-an'](d) + TBL.logic(d)]
+    },
+    mix: {
+      intro: 'Mình sẽ tìm sản lượng từng sản phẩm để tổng lợi nhuận lớn nhất mà không vượt giờ máy, nhân công hay nguyên liệu đang có.',
+      init: d => ({ data: d && d.products ? clone(d) : clone(LP.MIX_SAMPLE) }),
+      steps: [
+        { id: 'grid', ask: c => ({ text: fromFile(c) || 'Điền bảng: mỗi dòng là một sản phẩm với lợi nhuận một đơn vị, số bán được tối đa (để trống nếu không giới hạn) và lượng từng nguồn lực nó dùng; dòng cuối là lượng nguồn lực đang có. Số đang điền chỉ là ví dụ.', widget: [c.data, TBL.mix] }),
+          check: c => { const d = c.data; return cellsMsg(badCells([...d.products.flatMap(p => [[p.value, 'Lợi nhuận ' + p.name, false, true], [p.max, 'Bán tối đa ' + p.name, true]]), ...d.res.map(r => [r.limit, 'Lượng ' + r.name]), ...d.products.flatMap((p, i) => d.res.map((r, k) => [d.use[i][k], r.name + ' cho ' + p.name, true]))])); } },
+        { id: 'int', ask: () => ({ text: 'Sản lượng có phải là số nguyên không?', choices: [['Không cần, cho phép số lẻ', false, true], ['Có, phải là số nguyên', true]] }), set: (c, v) => { c.data.integer = v; } }
+      ],
+      make: c => ({ tab: 'mix', data: c.data, meta: { objName: 'Tổng lợi nhuận', unit: '' } }),
+      edit: c => [c.data, d => TBL.mix(d) + `<div class="tools">${check(d, 'integer', 'Sản lượng là số nguyên')}</div>`]
+    },
+    loan: {
+      intro: 'Mình sẽ tính khoản trả mỗi tháng, giống ví dụ chương 71, kèm tổng tiền lãi và rủi ro khi lãi suất thay đổi.',
+      init: d => ({ data: { ...LOANDEF, ...RETDEF, ...(d || {}), kind: 'loan' } }),
+      steps: [
+        { id: 'principal', ask: () => ({ text: 'Bạn vay bao nhiêu tiền?', choices: [['500 triệu', 5e8], ['2 tỷ', 2e9], ['10.000', 1e4]], hint: 'Hoặc gõ số tiền.' }), parse: s => posMoney(s), set: (c, v) => { c.data.principal = v; } },
+        { id: 'rate', ask: () => ({ text: 'Lãi suất mỗi năm là bao nhiêu phần trăm?', choices: [['8%', 8], ['10%', 10], ['12%', 12]], hint: 'Hoặc gõ, ví dụ 9,5 hoặc 0,8%/tháng.' }), parse: s => rateOf(s), set: (c, v) => { c.data.rate = v; } },
+        { id: 'n', ask: () => ({ text: 'Trả trong bao lâu?', choices: [['12 tháng', 12], ['5 năm', 60], ['20 năm', 240]], hint: 'Hoặc gõ, ví dụ 36 tháng.' }), parse: s => monthsOf(s), set: (c, v) => { c.data.n = v; } },
+        { id: 'timing', ask: () => ({ text: 'Trả vào đầu hay cuối mỗi tháng?', choices: [['Cuối tháng, phổ biến nhất', 'end', true], ['Đầu tháng', 'begin']] }), set: (c, v) => { c.data.timing = v; } }
+      ],
+      make: c => { const d = c.data, varies = LP.num(d.step) || LP.num(d.growth) || String(d.bumps || '').trim() || LP.num(d.firstK); return { tab: 'tai-chinh', data: d, meta: { objName: varies ? 'Khoản trả tháng đầu' : 'Khoản trả mỗi tháng', unit: '' } }; },
+      edit: c => [c.data, TBL.fin]
+    },
+    retire: {
+      intro: 'Mình sẽ tìm số tiền ít nhất phải để dành năm đầu mà vẫn đủ chi tiêu khi nghỉ hưu, giống ví dụ chương 71.',
+      init: d => ({ data: { ...LOANDEF, ...RETDEF, inc: 0, ...(d || {}), kind: 'retire', mode: 'step' } }),
+      steps: [
+        { id: 'draw', ask: () => ({ text: 'Khi nghỉ hưu, mỗi năm bạn cần chi tiêu bao nhiêu?', hint: 'Gõ số tiền, ví dụ 300 triệu.' }), parse: s => posMoney(s), set: (c, v) => { c.data.draw = v; } },
+        { id: 'yw', ask: () => ({ text: 'Bạn muốn rút tiền trong bao nhiêu năm?', choices: [['20 năm', 20], ['25 năm', 25], ['30 năm', 30]] }), parse: s => yearsOf(s), set: (c, v) => { c.data.yw = v; } },
+        { id: 'ys', ask: () => ({ text: 'Còn bao nhiêu năm nữa thì nghỉ hưu, tức là bạn có bao nhiêu năm để dành?', choices: [['20 năm', 20], ['30 năm', 30], ['40 năm', 40]] }), parse: s => yearsOf(s), set: (c, v) => { c.data.ys = v; } },
+        { id: 'rate', ask: () => ({ text: 'Lợi suất đầu tư dự kiến mỗi năm là bao nhiêu?', choices: [['6%', [6]], ['8%', [8]], ['10%', [10]]], hint: 'Nếu có hai giai đoạn, gõ: lợi suất đầu, số năm, lợi suất sau. Ví dụ 10, 20, 5.' }),
+          parse: s => { const v = LP.list(s.replace(/%/g, ' ')); if (!(v.length === 1 || v.length === 3) || v.some(x => !(x >= 0))) throw 'Gõ một số, hoặc ba số: lợi suất đầu, số năm, lợi suất sau.'; return v; },
+          set: (c, v) => { c.data.r1 = v[0]; c.data.y1 = v.length === 3 ? v[1] : 0; c.data.r2 = v.length === 3 ? v[2] : v[0]; } },
+        { id: 'inc', ask: () => ({ text: 'Mỗi năm bạn để dành thêm bao nhiêu so với năm trước?', choices: [['Để dành đều, không tăng', 0, true]], hint: 'Hoặc gõ số tiền.' }), parse: s => nonNeg(s), set: (c, v) => { c.data.inc = v; } }
+      ],
+      make: c => ({ tab: 'tai-chinh', data: c.data, meta: { objName: 'Tiền để dành năm đầu', unit: '' } }),
+      edit: c => [c.data, TBL.fin]
+    },
+    lp: { steps: [], make: c => ({ tab: 'lp', data: { text: c.text }, meta: { objName: 'Giá trị mục tiêu', unit: '' } }), edit: c => [c, TBL.lpText] }
+  };
+
+  function start(type, pre = {}) {
+    log.querySelectorAll('.cw--step:not(.locked)').forEach(h => lockCW(h.dataset.bind.slice(2)));
+    const f = FLOW[type], c = f.init(pre.data);
+    c.src = pre.src;
+    conv = { type, c, i: 0, known: new Set(pre.known || []), wait: null, opts: [] };
+    const intro = typeof f.intro === 'function' ? f.intro(c) : f.intro;
+    if (pre.got && pre.got.length) {
+      const assume = type === 'loan' && !pre.got.includes('trả đầu tháng') ? ' Giả định trả cuối mỗi tháng.' : '';
+      say(`Mình hiểu đây là bài ${NAME[type]}. Đã đọc được: ${esc(pre.got.join(', '))}.${assume}`);
+    } else say(esc(intro));
+    next();
+  }
+  function next() {
+    const steps = FLOW[conv.type].steps;
+    while (conv.i < steps.length && (conv.known.has(steps[conv.i].id) || (steps[conv.i].when && !steps[conv.i].when(conv.c)))) conv.i++;
+    if (conv.i >= steps.length) return finish();
+    const st = steps[conv.i], q = st.ask(conv.c), o = { hint: q.hint, step: true };
+    o.choices = (q.choices || []).map(([label, val, primary]) => ({ label, primary, run: () => accept(st, val) }));
+    if (q.widget) { o.widget = newCW(q.widget[0], q.widget[1], { st }); o.done = 'Xong'; }
+    conv.wait = st; conv.opts = o.choices;
+    say(esc(q.text), o);
+  }
+  function accept(st, val) {
+    if (!conv || conv.wait !== st) return;
+    let r;
+    try { r = st.set ? st.set(conv.c, val) : undefined; } catch (e) { return say(esc(errText(e))); }
+    Object.keys(CW).forEach(id => { if (CW[id].st === st) lockCW(id); });
+    conv.wait = null;
+    if (r && r.goto) { conv.known.delete(r.goto); conv.i = FLOW[conv.type].steps.findIndex(s => s.id === r.goto); } else conv.i++;
+    next();
+  }
+  function finish() {
+    const type = conv.type, c = conv.c;
+    conv = null;
+    let out;
+    try { out = FLOW[type].make(c); } catch (e) { return say(esc(errText(e))); }
+    showResult(out.tab, clone(out.data), out.meta, { ctx: { type, c: clone(c) } });
+  }
+
+  function showResult(tab, data, m, o = {}) {
+    const { model, sol } = solveData(tab, data), n = RS.length;
+    RS.push({ tab, data, meta: m, ctx: o.ctx, preset: o.preset, obj: sol.obj });
+    const acts = `<div class="acts">${o.ctx ? `<button type="button" class="btn btn--line" data-act="r-edit" data-n="${n}">Sửa số và giải lại</button>` : ''}<button type="button" class="btn btn--line" data-act="r-open" data-n="${n}">${tab === 'mix' || tab === 'lp' ? 'Mở trong Mô hình LP' : o.preset ? 'Sửa trong Công cụ' : 'Mở trong Công cụ'}</button><button type="button" class="btn btn--line" data-act="r-new">Bài mới</button></div>`;
+    if (sol.status !== 'optimal') return say(`<div class="alert" role="alert"><b>${STATUS[sol.status]}</b><p>${esc(sol.msg)} ${sol.status === 'infeasible' ? 'Thường là do nhu cầu vượt quá khả năng đáp ứng, hoặc các điều kiện mâu thuẫn nhau.' : ''}</p></div>` + acts);
+    const unit = unitOf(data, m), U = money(unit);
+    let A = null;
+    try { A = LP.analyze(tab, data, model, sol, unit); } catch (e) { A = null; }
+    const book = BOOK.get(LP.toText(model)), sense = model.sense;
+    let prev = '';
+    if (o.prev != null && isFinite(o.prev)) { const dlt = sol.obj - o.prev, good = sense === 'min' ? dlt < -1e-9 : dlt > 1e-9; prev = `<p class="cmp">So với lần giải trước: <span class="${Math.abs(dlt) < 1e-9 ? '' : good ? 'ok' : 'bad'}">${Math.abs(dlt) < 1e-9 ? 'không đổi' : sign(dlt) + (unit ? ' ' + esc(unit) : '')}</span></p>`; }
+    const h = `<div class="rc"><div class="result ticks"><p class="fig-label">${esc(m.objName)}${suffix(sense, data)}</p><p class="fig-value">${fmtN(sol.obj)}<span class="u">${esc(unit)}</span></p>${gainLine(A, sense, U)}${prev}${bookLine(book, sol.obj, unit)}</div>`
+      + (A ? listHTML('Phương án', A.plan) + (A.metrics.length ? `<dl class="metrics">${A.metrics.map(([k, v]) => `<div><dt>${esc(k)}</dt><dd>${esc(v)}</dd></div>`).join('')}</dl>` : '')
+        + listHTML('Nút thắt', A.tight, 'tight') + listHTML('Chỗ còn dư', A.slack) + recsHTML(A) + scenHTML(A, U) : '')
+      + modelBox(model, tab) + acts + '</div>';
+    if (o.cw && CW[o.cw]) CW[o.cw].last = sol.obj;
+    say(h);
+  }
+  function runPreset(p) { showResult(p.tab, p.tab === 'tai-chinh' ? { ...LOANDEF, ...RETDEF, ...clone(p.data) } : clone(p.data), p, { preset: p }); }
+  function showLP(u) {
+    conv = null;
+    if (u.prose) say(`<p>Mình đọc câu của bạn thành mô hình sau. Nếu đọc sai, sửa ở bước Sửa số.</p><pre>${esc(u.text)}</pre>`);
+    showResult('lp', { text: u.text }, { objName: 'Giá trị mục tiêu', unit: '' }, { ctx: { type: 'lp', c: { text: u.text } } });
+  }
+
+  const CHAT_ACTS = {
+    opt: btn => {
+      const c = (OPTS[btn.dataset.o] || [])[+btn.dataset.i]; if (!c) return;
+      const grp = btn.closest('.opts'); grp.classList.add('done'); grp.querySelectorAll('button').forEach(b => { b.disabled = true; });
+      btn.setAttribute('aria-pressed', 'true');
+      me(c.label); c.run();
+    },
+    'cw-done': btn => {
+      const id = btn.dataset.cw, w = CW[id];
+      if (!w || !conv || conv.wait !== w.st) return;
+      const err = w.st.check && w.st.check(conv.c);
+      if (err) return say(esc(err));
+      lockCW(id); me('Xong'); accept(w.st);
+    },
+    'cw-solve': btn => {
+      const w = CW[btn.dataset.cw]; if (!w) return;
+      let out;
+      try { out = FLOW[w.type].make(w.ctx); } catch (e) { return say(esc(errText(e))); }
+      me('Giải lại');
+      showResult(out.tab, clone(out.data), out.meta, { ctx: { type: w.type, c: clone(w.ctx) }, prev: w.last, cw: btn.dataset.cw });
+    },
+    'r-edit': btn => {
+      const r = RS[+btn.dataset.n]; if (!r || !r.ctx) return;
+      const c = clone(r.ctx.c), [obj, html] = FLOW[r.ctx.type].edit(c);
+      if (r.ctx.type === 'lp') c._id = seq + 1;
+      const id = newCW(obj, html, { type: r.ctx.type, ctx: c, last: r.obj });
+      me('Sửa số và giải lại');
+      say('Sửa số rồi bấm Giải lại. Mình sẽ so kết quả mới với lần trước, nên bạn có thể thử bao nhiêu kịch bản cũng được.', { widget: id, resolve: true });
+    },
+    'r-open': btn => {
+      const r = RS[+btn.dataset.n]; if (!r) return;
+      if (r.tab === 'mix') return toLP(LP.toText(LP.build('mix', r.data)), r.meta);
+      if (r.tab === 'lp') return toLP(r.data.text, r.meta);
+      const tab = r.tab;
+      snap(tab);
+      S[tab] = r.preset ? fresh(tab, r.preset.id) : { pid: 'chat', data: tab === 'tai-chinh' ? { ...LOANDEF, ...RETDEF, ...clone(r.data) } : clone(r.data), dirty: false, meta: r.meta };
+      save(); R[tab] = null;
+      if (location.hash === '#' + tab) route(); else location.hash = tab;
+    },
+    'r-new': () => { me('Bài mới'); conv = null; askGoal('Bạn muốn giải bài nào tiếp theo?'); }
+  };
+
+  /* các câu hỏi mở đầu theo mục tiêu kinh doanh */
+  const ch = (label, run, primary) => ({ label, run, primary });
+  const askGoal = lead => say(esc(lead || 'Mục tiêu kinh doanh của bạn là gì?'), { choices: [ch('Giảm chi phí', askCost), ch('Tăng lợi nhuận', askProfit), ch('Phân bổ vốn đầu tư', () => start('du-an')), ch('Vay hoặc tiết kiệm', askFinance), ch('Ví dụ trong sách', () => examples(''))] });
+  const askCost = () => say('Chi phí lớn nhất của bạn nằm ở đâu?', { choices: [ch('Lương nhân viên, xếp ca', () => start('nhan-su')), ch('Vận chuyển, phân phối hàng', () => start('van-tai', { data: { sense: 'min' } }))] });
+  const askProfit = () => say('Lợi nhuận của bạn đến từ đâu, và cái gì đang giới hạn nó?', { choices: [ch('Sản xuất nhiều loại sản phẩm, máy móc và nguyên liệu có hạn', () => start('mix')), ch('Bán từ nhiều nhà máy đến nhiều thị trường', () => start('van-tai', { data: { sense: 'max' } }))] });
+  const askFinance = () => say('Bạn cần lập kế hoạch cho việc gì?', { choices: [ch('Khoản vay, trả góp', () => start('loan')), ch('Để dành cho nghỉ hưu', () => start('retire'))] });
+  const GOALS = { cost: askCost, profit: askProfit, capital: () => start('du-an'), finance: askFinance, book: () => examples('') };
+  function goal(g, btn) {
+    if (location.hash && location.hash !== '#tro-ly') location.hash = 'tro-ly';
+    conv = null;
+    me((btn.querySelector('b') || btn).textContent);
+    GOALS[g]();
+  }
+  function examples(t) {
+    const c = (t.match(/(?<!\d)(68|69|70|71)(?!\d)/) || [])[1];
+    const CH = { 68: 'lập lịch nhân sự', 69: 'vận tải', 70: 'chọn dự án', 71: 'hoạch định tài chính' };
+    if (!c) return say('Chọn một chương. Các ví dụ chính có đáp án Excel Solver in trong sách để đối chiếu.', { choices: Object.keys(CH).map(k => ch(`Chương ${k}: ${CH[k]}`, () => examples(' ' + k + ' '))) });
+    const tab = { 68: 'nhan-su', 69: 'van-tai', 70: 'du-an', 71: 'tai-chinh' }[c];
+    const list = LP.PRESETS.filter(p => p.tab === tab || (p.tab === 'lp' && p.src.endsWith(c)));
+    say(`Các bài của chương ${c}. Chọn một bài để giải ngay.`, { choices: list.map(p => ch(p.title + (p.book != null ? ' (có đáp án sách)' : ''), () => runPreset(p), p.book != null)) });
+  }
+
+  /* hiểu câu gõ tự do */
+  function route2(u, text) {
+    if (u.kind === 'lp') return showLP(u);
+    if (u.kind === 'lperr') return say(`<p>Mô hình chưa đúng cú pháp. ${esc(u.msg)}</p><p>Mẫu: <code>max: 3x + 2y; x + y &lt;= 4; x + 3y &lt;= 6</code></p>`);
+    if (u.kind === 'type') {
+      if (u.close && !u.known.length) return say('Bài này có thể thuộc vài dạng. Bạn muốn giải theo dạng nào?', { choices: u.ranked.slice(0, 3).map(k => ch(LABEL[k], () => start(k, { data: k === u.type ? u.data : {} }))) });
+      return start(u.type, { data: u.data, known: u.known, got: u.got });
+    }
+    if (u.kind === 'goal') return GOALS[u.goal]();
+    say(`<p>Mình chưa nhận ra bài toán trong câu này. Mình đọc đề theo luật chứ không dùng AI, nên hãy nêu rõ mục tiêu và số liệu, ví dụ "vay 500 triệu, lãi 9% một năm, trả 5 năm" hoặc "tối đa 3x + 2y với x + y không quá 4".</p><p>Hoặc chọn một mục tiêu:</p>`, { choices: [ch('Giảm chi phí', askCost), ch('Tăng lợi nhuận', askProfit), ch('Phân bổ vốn đầu tư', () => start('du-an')), ch('Vay hoặc tiết kiệm', askFinance)] });
+  }
+  const rich = u => u.kind === 'lp' || u.kind === 'lperr' || (u.kind === 'type' && u.known.length > 0);
+  function handle(text) {
+    const t = LP.fold(text).trim();
+    if (/^(huy|thoi|dung lai|bai moi|lam lai|bat dau lai|menu|reset)\b/.test(t)) { conv = null; return askGoal(); }
+    if (conv && conv.wait) {
+      const st = conv.wait;
+      if (st.parse) {
+        try { return accept(st, st.parse(text, conv.c)); }
+        catch (e) { const u = LP.understand(text); if (rich(u)) return route2(u, text); return say(esc(errText(e))); }
+      }
+      const hit = conv.opts.find(o => { const l = LP.fold(o.label); return l === t || l.startsWith(t + ' ') || l.startsWith(t + ',') || (t.length > 3 && t.includes(l)); });
+      if (hit) return hit.run();
+      const u = LP.understand(text); if (rich(u)) return route2(u, text);
+      return say(st.check ? 'Điền vào bảng bên trên rồi bấm Xong, hoặc gõ "bài mới" để làm bài khác.' : 'Bạn chọn một nút bên trên, hoặc gõ "bài mới" để làm bài khác.');
+    }
+    if (/^(xin )?chao|^hello|^hi\b|^alo/.test(t) && t.length < 25) return askGoal('Chào bạn. Mình giúp giảm chi phí, tăng lợi nhuận, phân bổ vốn và lập kế hoạch vay, tiết kiệm. Mục tiêu của bạn là gì?');
+    if (/(cam on|thank)/.test(t) && t.length < 30) return say('Rất vui được giúp. Gõ "bài mới" khi bạn muốn giải bài khác.');
+    if (/(giup|huong dan|lam duoc gi|help)/.test(t) && t.length < 40) return say(`<p>Bạn có thể chọn một mục tiêu để mình hỏi từng bước; mô tả bài toán bằng lời, ví dụ "vay 2 tỷ, lãi 0,8% một tháng, 20 năm" hoặc "tối thiểu 2x + 3y biết x + y ít nhất 10"; dán mô hình bắt đầu bằng max: hay min:; hoặc thả file Excel, CSV, PDF có chữ.</p><p>Mình đọc đề theo luật, không dùng AI, nên đề càng rõ số liệu thì càng chính xác. Sau mỗi lời giải, mình so với cách làm tay, chỉ ra nút thắt và thử các kịch bản nếu… thì….</p>`);
+    if (/(vi du|bai mau|trong sach|chuong (68|69|70|71))/.test(t)) return examples(t);
+    route2(LP.understand(text), text);
+  }
+  function send(text) { text = text.trim(); if (!text) return; me(text); handle(text); }
+
+  /* đọc file: Excel, CSV, văn bản, PDF có lớp chữ */
+  const libs = {};
+  const lib = (src, name) => window[name] ? Promise.resolve() : (libs[src] = libs[src] || new Promise((ok, no) => { const s = document.createElement('script'); s.src = src; s.onload = ok; s.onerror = () => no(new Error('Không tải được thư viện đọc file.')); document.head.append(s); }));
+  async function readFile(file) {
+    if (!file) return;
+    me('Đã gửi file ' + file.name);
+    const ext = (file.name.split('.').pop() || '').toLowerCase(), wait = say('Đang đọc file…');
+    try {
+      if (file.size > 25e6) throw 'File lớn quá 25 MB, mình chưa đọc được.';
+      if (ext === 'csv' || ext === 'tsv') return gotTables([{ name: '', rows: LP.parseCSV(await file.text()) }]);
+      if (['txt', 'lp', 'md'].includes(ext)) return gotText(await file.text());
+      if (ext === 'xls') throw 'File .xls đời cũ chưa đọc được. Mở bằng Excel rồi lưu lại dạng .xlsx hoặc .csv.';
+      if (ext === 'xlsx' || ext === 'xlsm') {
+        await lib('lib/xlsx.mini.min.js', 'XLSX');
+        const wb = XLSX.read(await file.arrayBuffer(), { type: 'array' });
+        return gotTables(wb.SheetNames.map(name => ({ name, rows: XLSX.utils.sheet_to_json(wb.Sheets[name], { header: 1, raw: false, defval: '' }) })).filter(s => LP.cleanTable(s.rows).length));
+      }
+      if (ext === 'pdf') {
+        await lib('lib/pdf.min.js', 'pdfjsLib');
+        pdfjsLib.GlobalWorkerOptions.workerSrc = 'lib/pdf.worker.min.js';
+        const doc = await pdfjsLib.getDocument({ data: await file.arrayBuffer() }).promise;
+        let text = '';
+        for (let p = 1; p <= Math.min(doc.numPages, 40); p++) { const tc = await (await doc.getPage(p)).getTextContent(); text += tc.items.map(it => it.str + (it.hasEOL ? '\n' : ' ')).join('') + '\n'; }
+        if (text.replace(/\s/g, '').length < 40) throw 'PDF này không có lớp chữ, có thể là ảnh chụp hoặc bản scan. Mình không dùng AI nhận dạng ảnh nên chưa đọc được: hãy gõ lại đề bài, hoặc gửi file Excel.';
+        return gotText(text, doc.numPages);
+      }
+      throw 'Chưa đọc được loại file này. Hãy gửi file .xlsx, .csv, .txt hoặc .pdf.';
+    } catch (e) { say(esc(errText(e)), { choices: [ch('Giảm chi phí', askCost), ch('Tăng lợi nhuận', askProfit), ch('Phân bổ vốn đầu tư', () => start('du-an')), ch('Vay hoặc tiết kiệm', askFinance)] }); }
+    finally { wait.remove(); }
+  }
+  function gotText(text, pages) {
+    const u = LP.understand(text);
+    if (u.kind === 'lp' || u.kind === 'lperr') return route2(u, text);
+    const lines = text.split(/\r?\n/).filter(l => l.trim());
+    if (lines.length >= 3 && lines.slice(0, 5).every(l => /[\t;,]/.test(l)) && !pages) return gotTables([{ name: '', rows: LP.parseCSV(text) }]);
+    if (text.length > 4000) {
+      const names = (u.ranked || []).slice(0, 3);
+      return say(`File dài${pages ? ' ' + pages + ' trang' : ''}, thường có nhiều bài trong đó, nên mình không tự chọn số liệu.${names.length ? ' Nội dung nói nhiều về: ' + esc(names.map(k => NAME[k]).join(', ')) + '.' : ''} Hãy dán đoạn đề bài cụ thể vào ô chat, hoặc chọn dạng bài để mình hỏi từng bước.`,
+        { choices: [...new Set([...names, 'nhan-su', 'van-tai', 'du-an', 'mix', 'loan', 'retire'])].slice(0, 6).map((k, i) => ch(LABEL[k], () => start(k), i === 0 && names.length > 0)) });
+    }
+    route2(u, text);
+  }
+  const TABLE_TYPES = ['van-tai', 'du-an', 'mix', 'nhan-su', 'loan'];
+  function gotTables(sheets) {
+    if (!sheets.length) return say('File không có dữ liệu nào.');
+    if (sheets.length > 1) return say(`File có ${sheets.length} trang tính. Đọc trang nào?`, { choices: sheets.slice(0, 8).map(s => ch(s.name, () => gotTables([s]))) });
+    const s = sheets[0], g = LP.guessTable(s.rows), R = g.R;
+    if (g.ranked[0] === 'lp') return route2(LP.understand(R.map(r => r.join(' ')).join('\n')));
+    const guess = g.ranked.find(k => TABLE_TYPES.includes(k)), order = [...new Set([guess, ...TABLE_TYPES].filter(Boolean))];
+    const w = R[0] ? R[0].length : 0;
+    const preview = `<div class="scroll"><table class="peek"><tbody>${R.slice(0, 6).map(r => `<tr>${r.slice(0, 7).map(c => `<td>${esc(c)}</td>`).join('')}${w > 7 ? '<td class="muted">…</td>' : ''}</tr>`).join('')}</tbody></table></div>${R.length > 6 ? `<p class="hint">và ${R.length - 6} dòng nữa</p>` : ''}`;
+    say(`<p>Mình đọc được bảng ${R.length} dòng, ${w} cột${s.name ? ' ở trang ' + esc(s.name) : ''}. ${guess ? 'Có vẻ đây là bài ' + NAME[guess] + '.' : 'Đây là bài gì?'}</p>${preview}`,
+      { choices: order.map((k, i) => ch(LABEL[k] + (i === 0 && guess ? ' (mình đoán vậy)' : ''), () => fromTable(k, s.rows), i === 0 && !!guess)) });
+  }
+  function fromTable(type, rows) {
+    let d;
+    try { d = LP.tableTo(type, rows); } catch (e) { return say(esc(errText(e)) + ' Chọn dạng khác, hoặc sửa file rồi gửi lại.'); }
+    if (type === 'loan') return start('loan', { data: d, known: ['principal', 'rate', 'n'].filter(k => d[k] != null && isFinite(LP.num(d[k]))), got: [] });
+    start(type, { data: d, src: 'file' });
+  }
+
+  /* khung soạn tin, nút đính kèm, kéo thả file */
+  $('#composer').addEventListener('submit', e => { e.preventDefault(); const v = ask.value; ask.value = ''; ask.style.height = ''; send(v); });
+  ask.addEventListener('keydown', e => { if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) { e.preventDefault(); $('#composer').requestSubmit(); } });
+  ask.addEventListener('input', () => { ask.style.height = ''; ask.style.height = Math.min(ask.scrollHeight, 200) + 'px'; });
+  $('#attach').addEventListener('click', () => $('#file').click());
+  $('#file').addEventListener('change', () => { const f = $('#file').files[0]; $('#file').value = ''; readFile(f); });
+  $('#new-chat').addEventListener('click', () => { log.innerHTML = ''; conv = null; setEmpty(); ask.focus(); });
+  let drag = 0;
+  const hasFiles = e => [...((e.dataTransfer && e.dataTransfer.types) || [])].includes('Files');
+  addEventListener('dragenter', e => { if (!hasFiles(e)) return; drag++; $('#drop').hidden = false; });
+  addEventListener('dragleave', e => { if (!hasFiles(e)) return; if (--drag <= 0) { drag = 0; $('#drop').hidden = true; } });
+  addEventListener('dragover', e => { if (hasFiles(e)) e.preventDefault(); });
+  addEventListener('drop', e => {
+    if (!hasFiles(e)) return;
+    e.preventDefault(); drag = 0; $('#drop').hidden = true;
+    if (location.hash && location.hash !== '#tro-ly') location.hash = 'tro-ly';
+    readFile(e.dataTransfer.files[0]);
+  });
+
+  /* ---------- điều hướng bằng #hash ---------- */
+  document.querySelectorAll('[data-meta]').forEach(el => {
+    const tab = el.dataset.meta, ps = LP.PRESETS.filter(p => p.tab === tab), nb = ps.filter(p => p.book != null).length;
+    el.textContent = tab === 'lp' ? `Kèm ${ps.length} bài khác trong sách` : `${el.textContent}, ${ps.length} bài mẫu${nb ? `, ${nb} bài có đáp án sách` : ''}`;
+  });
+  const VIEWS_ALL = ['tro-ly', 'cong-cu', ...Object.keys(TOOLS)];
+  let lastView = null;
+  function route() {
+    const h = location.hash.slice(1), view = VIEWS_ALL.includes(h) ? h : 'tro-ly';
+    document.querySelectorAll('.tab').forEach(a => a.setAttribute('aria-current', a.dataset.tab === (view === 'tro-ly' ? 'tro-ly' : 'cong-cu') ? 'page' : 'false'));
+    document.querySelectorAll('[data-view]').forEach(v => { v.hidden = v.dataset.view !== view; });
+    $('#new-chat').hidden = view !== 'tro-ly';
+    if (view !== lastView && view !== 'tro-ly') scrollTo(0, 0);
+    lastView = view;
+    if (!TOOLS[view]) return;
+    try { renderTab(view); } catch (e) { S[view] = fresh(view, DEFAULT[view]); save(); renderTab(view); } // dữ liệu lưu cũ hỏng: về bài mẫu
+    if (!R[view]) runSolve(view);
+  }
+  addEventListener('hashchange', route);
+  route();
+}
+</script>
+</body>
+</html>

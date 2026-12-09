@@ -13,7 +13,7 @@
 <body>
 <header class="top">
   <div class="container bar">
-    <a class="brand" href="#tro-ly">Trợ lý tối ưu</a>
+    <a class="brand" href="#tro-ly"><span class="logo" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M4 16l5-5 4 4 7-7"/><path d="M15 8h5v5"/></svg></span><span class="brand-text">Trợ lý tối ưu</span></a>
     <nav class="tabs" aria-label="Khu vực">
       <a class="tab" href="#tro-ly" data-tab="tro-ly">Trợ lý</a>
       <a class="tab" href="#cong-cu" data-tab="cong-cu">Công cụ</a>
@@ -28,7 +28,8 @@
   <section data-view="tro-ly" class="chat empty" id="chat" aria-label="Trợ lý">
     <div class="col talk">
       <div class="hello">
-        <h1>Hôm nay bạn muốn tối ưu điều gì?</h1>
+        <p class="eyebrow">Miễn phí · Không cần cài đặt</p>
+        <h1>Hôm nay bạn muốn <span class="hl">tối ưu</span> điều gì?</h1>
         <p>Chọn một mục tiêu, mô tả bài toán bằng lời, hoặc thả file Excel, CSV, PDF vào đây.</p>
       </div>
       <div class="log" id="log" aria-live="polite"></div>
@@ -43,10 +44,10 @@
           <button type="submit" class="send" aria-label="Gửi"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 19V5M5.5 11.5L12 5l6.5 6.5"/></svg></button>
         </form>
         <div class="goals">
-          <button type="button" class="goal" data-goal="cost"><b>Giảm chi phí</b><span>Xếp ca nhân viên, vận chuyển hàng</span></button>
-          <button type="button" class="goal" data-goal="profit"><b>Tăng lợi nhuận</b><span>Sản lượng từng sản phẩm, bán nhiều thị trường</span></button>
-          <button type="button" class="goal" data-goal="capital"><b>Phân bổ vốn</b><span>Chọn dự án khi vốn có hạn</span></button>
-          <button type="button" class="goal" data-goal="finance"><b>Vay và tiết kiệm</b><span>Trả góp mỗi tháng, quỹ nghỉ hưu</span></button>
+          <button type="button" class="goal" data-goal="cost"><i class="gi" aria-hidden="true"><svg class="ico" viewBox="0 0 24 24"><path d="M3 7l6 6 4-4 8 8"/><path d="M15 17h6v-6"/></svg></i><b>Giảm chi phí</b><span>Xếp ca nhân viên, vận chuyển hàng</span></button>
+          <button type="button" class="goal" data-goal="profit"><i class="gi" aria-hidden="true"><svg class="ico" viewBox="0 0 24 24"><path d="M3 17l6-6 4 4 8-8"/><path d="M15 7h6v6"/></svg></i><b>Tăng lợi nhuận</b><span>Sản lượng từng sản phẩm, bán nhiều thị trường</span></button>
+          <button type="button" class="goal" data-goal="capital"><i class="gi" aria-hidden="true"><svg class="ico" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 3v9l6.4 6.4"/></svg></i><b>Phân bổ vốn</b><span>Chọn dự án khi vốn có hạn</span></button>
+          <button type="button" class="goal" data-goal="finance"><i class="gi" aria-hidden="true"><svg class="ico" viewBox="0 0 24 24"><path d="M3 10l9-6 9 6"/><path d="M5 10v8M9.5 10v8M14.5 10v8M19 10v8"/><path d="M3 21h18"/></svg></i><b>Vay và tiết kiệm</b><span>Trả góp mỗi tháng, quỹ nghỉ hưu</span></button>
         </div>
         <p class="fine"><button type="button" class="link" data-goal="book">Xem ví dụ trong sách, chương 68 đến 71</button><span>Mọi phép tính chạy ngay trong trình duyệt, không gọi AI trả phí.</span></p>
       </div>
@@ -59,11 +60,11 @@
       <p>Mỗi công cụ là một bảng tính có sẵn bài mẫu trong sách. Sửa số, bấm Giải, xem phương án, khuyến nghị và đối chiếu đáp án Excel Solver.</p>
     </div>
     <div class="cards">
-      <a class="card ticks" href="#nhan-su"><h2>Lập lịch nhân sự</h2><p>Xếp ca để ngày nào cũng đủ người với chi phí thấp nhất.</p><span class="meta" data-meta="nhan-su">Chương 68</span></a>
-      <a class="card ticks" href="#van-tai"><h2>Vận tải và phân phối</h2><p>Chở hàng từ kho, nhà máy đến nơi nhận rẻ nhất, hoặc lời nhất.</p><span class="meta" data-meta="van-tai">Chương 69</span></a>
-      <a class="card ticks" href="#du-an"><h2>Chọn dự án đầu tư</h2><p>Chọn nhóm dự án có NPV cao nhất trong giới hạn vốn và nhân lực.</p><span class="meta" data-meta="du-an">Chương 70</span></a>
-      <a class="card ticks" href="#tai-chinh"><h2>Hoạch định tài chính</h2><p>Khoản trả góp mỗi tháng, số tiền phải để dành cho nghỉ hưu.</p><span class="meta" data-meta="tai-chinh">Chương 71</span></a>
-      <a class="card card--wide" href="#lp"><h2>Mô hình LP tự do</h2><p>Gõ bất kỳ bài quy hoạch tuyến tính hay quy hoạch nguyên nào, bắt đầu bằng max: hoặc min:.</p><span class="meta" data-meta="lp"></span></a>
+      <a class="card" href="#nhan-su"><i class="gi" aria-hidden="true"><svg class="ico" viewBox="0 0 24 24"><circle cx="9" cy="8" r="3.5"/><path d="M2.5 20a6.5 6.5 0 0 1 13 0"/><path d="M16 4.6a3.5 3.5 0 0 1 0 6.8M18 14a6.5 6.5 0 0 1 3.5 6"/></svg></i><h2>Lập lịch nhân sự</h2><p>Xếp ca để ngày nào cũng đủ người với chi phí thấp nhất.</p><span class="meta" data-meta="nhan-su">Chương 68</span></a>
+      <a class="card" href="#van-tai"><i class="gi" aria-hidden="true"><svg class="ico" viewBox="0 0 24 24"><path d="M2 5h11v11H2z"/><path d="M13 9h4.5l3.5 3.5V16h-8"/><circle cx="6" cy="18" r="2"/><circle cx="17" cy="18" r="2"/></svg></i><h2>Vận tải và phân phối</h2><p>Chở hàng từ kho, nhà máy đến nơi nhận rẻ nhất, hoặc lời nhất.</p><span class="meta" data-meta="van-tai">Chương 69</span></a>
+      <a class="card" href="#du-an"><i class="gi" aria-hidden="true"><svg class="ico" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="5"/><circle cx="12" cy="12" r="1"/></svg></i><h2>Chọn dự án đầu tư</h2><p>Chọn nhóm dự án có NPV cao nhất trong giới hạn vốn và nhân lực.</p><span class="meta" data-meta="du-an">Chương 70</span></a>
+      <a class="card" href="#tai-chinh"><i class="gi" aria-hidden="true"><svg class="ico" viewBox="0 0 24 24"><path d="M3 10l9-6 9 6"/><path d="M5 10v8M9.5 10v8M14.5 10v8M19 10v8"/><path d="M3 21h18"/></svg></i><h2>Hoạch định tài chính</h2><p>Khoản trả góp mỗi tháng, số tiền phải để dành cho nghỉ hưu.</p><span class="meta" data-meta="tai-chinh">Chương 71</span></a>
+      <a class="card card--wide" href="#lp"><i class="gi" aria-hidden="true"><svg class="ico" viewBox="0 0 24 24"><path d="M8 6l-6 6 6 6M16 6l6 6-6 6"/></svg></i><h2>Mô hình LP tự do</h2><p>Gõ bất kỳ bài quy hoạch tuyến tính hay quy hoạch nguyên nào, bắt đầu bằng max: hoặc min:.</p><span class="meta" data-meta="lp"></span></a>
     </div>
   </section>
 

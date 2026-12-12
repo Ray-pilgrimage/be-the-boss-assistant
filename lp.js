@@ -247,6 +247,7 @@
       m.names[v] = p.name; m.obj[v] = num(p.value);
       if (d.integer) m.int.push(v);
       if (String(p.max == null ? '' : p.max).trim() !== '') m.cons.push({ name: 'toida_' + v, label: 'Bán tối đa ' + p.name, coefs: { [v]: 1 }, op: '<=', rhs: num(p.max) });
+      if (String(p.min == null ? '' : p.min).trim() !== '') m.cons.push({ name: 'toithieu_' + v, label: 'Làm ít nhất ' + p.name, coefs: { [v]: 1 }, op: '>=', rhs: num(p.min) });
     });
     d.res.forEach((r, k) => {
       const coefs = {};
@@ -471,7 +472,7 @@
   function analyze(tab, d, model, sol, unit) {
     const U = v => fmtv(v) + (unit ? ' ' + unit : '');
     const min = model.sense === 'min', x = sol.x, rows = sol.rows;
-    const A = { plan: [], metrics: [], baseline: null, tight: [], slack: [], scen: [], recs: [] };
+    const A = { plan: [], metrics: [], baseline: null, tight: [], slack: [], scen: [], recs: [], sens: [] };
     const good = delta => min ? delta < -1e-9 : delta > 1e-9;
     const run = (label, d2, m2, extra) => {
       let s2;
@@ -596,17 +597,19 @@
     }
 
     if (tab === 'lp') {
-      Object.entries(x).filter(e => e[1]).forEach(([v, val]) => A.plan.push(v + ' = ' + fmtv(val)));
+      // Mô hình đọc từ lời dùng tên có dấu gạch dưới (đậu_nành): hiển thị thành khoảng trắng
+      const nm = v => v.replace(/_/g, ' ');
+      Object.entries(x).filter(e => e[1]).forEach(([v, val]) => A.plan.push(nm(v) + ' = ' + fmtv(val)));
       const t = rows.map((r, k) => ({ r, k })).filter(o => isTight(o.r)), s = rows.filter(r => !isTight(r));
-      if (t.length) A.tight.push('Ràng buộc chặt: ' + t.map(o => o.r.name).join(', '));
-      if (s.length) A.slack.push('Còn dư: ' + s.slice(0, 6).map(r => r.name + ' (' + fmtv(Math.abs(r.rhs - r.lhs)) + ')').join(', '));
+      if (t.length) A.tight.push('Ràng buộc chặt: ' + t.map(o => nm(o.r.name)).join(', '));
+      if (s.length) A.slack.push('Còn dư: ' + s.slice(0, 6).map(r => nm(r.name) + ' (' + fmtv(Math.abs(r.rhs - r.lhs)) + ')').join(', '));
       t.slice(0, 4).forEach(({ r, k }) => {
         const m2 = clone(model); m2.cons[k].rhs += 1;
-        run((r.op === '>=' ? 'Tăng yêu cầu ' : r.op === '<=' ? 'Nới giới hạn ' : 'Tăng vế phải ') + r.name + ' thêm 1', null, m2);
+        run((r.op === '>=' ? 'Tăng yêu cầu ' : r.op === '<=' ? 'Nới giới hạn ' : 'Tăng vế phải ') + nm(r.name) + ' thêm 1', null, m2);
       });
       const b = best();
       if (b) A.recs.push('Kết quả do các ràng buộc chặt quyết định. ' + b.label + ' làm mục tiêu ' + (b.delta > 0 ? 'tăng ' : 'giảm ') + U(Math.abs(b.delta)) + ': đó là giá trị của thêm 1 đơn vị nguồn lực này.');
-      else if (t.length) A.recs.push('Các ràng buộc chặt (' + t.slice(0, 4).map(o => o.r.name).join(', ') + ') quyết định kết quả; nới các ràng buộc còn dư không làm mục tiêu tốt hơn.');
+      else if (t.length) A.recs.push('Các ràng buộc chặt (' + t.slice(0, 4).map(o => nm(o.r.name)).join(', ') + ') quyết định kết quả; nới các ràng buộc còn dư không làm mục tiêu tốt hơn.');
     }
 
     if (tab === 'mix') {
@@ -637,8 +640,62 @@
       if (idle.length) A.recs.push(idle.map(p => p.name).join(', ') + ' chiếm nhiều nguồn lực so với lợi nhuận mang lại: chỉ nên làm nếu tăng được giá hoặc giảm định mức.');
     }
 
+    if (tab === 'mix' || tab === 'du-an' || tab === 'lp') {
+      const nameOf = v => tab === 'mix' ? d.products[+v.slice(1) - 1].name : tab === 'du-an' ? d.projects[+v.slice(1) - 1].name : cap1(v.replace(/_/g, ' '));
+      const word = tab === 'du-an' ? 'NPV' : tab === 'mix' ? 'lợi nhuận mỗi đơn vị' : d.word || 'hệ số mục tiêu';
+      const R = objRanges(model, sol), on = R.filter(r => r.x > 1e-9), off = R.filter(r => r.x <= 1e-9 && isFinite(r.enter));
+      const span = r => isFinite(r.lo) && isFinite(r.hi) ? 'từ ' + U(r.lo) + ' đến ' + U(r.hi) : isFinite(r.lo) ? 'từ ' + U(r.lo) + ' trở lên' : isFinite(r.hi) ? 'từ ' + U(r.hi) + ' trở xuống' : 'thay đổi bao nhiêu cũng vậy';
+      on.forEach(r => A.sens.push(nameOf(r.v) + ': kế hoạch giữ nguyên khi ' + word + ' ' + span(r)));
+      off.forEach(r => A.sens.push(nameOf(r.v) + (min ? ': chỉ đáng dùng khi ' + word + ' giảm thêm ' + U(r.enter) + ', xuống ' + U(r.c - r.enter) : ': chỉ đáng làm khi ' + word + ' tăng thêm ' + U(r.enter) + ', lên ' + U(r.c + r.enter))));
+      // Biên an toàn hẹp nhất: lợi nhuận (hay giá) nhích bao nhiêu phần trăm thì phải tính lại
+      const risk = on.map(r => ({ r, m: min ? r.hi - r.c : r.c - r.lo })).filter(o => isFinite(o.m) && Math.abs(o.r.c) > 1e-12).sort((a, b) => a.m / Math.abs(a.r.c) - b.m / Math.abs(b.r.c))[0];
+      if (risk && risk.m / Math.abs(risk.r.c) < 0.2) A.recs.push('Kế hoạch nhạy nhất với ' + word + ' của ' + nameOf(risk.r.v) + ': chỉ cần ' + (min ? 'tăng ' : 'giảm ') + fmtv(risk.m / Math.abs(risk.r.c) * 100) + '% (' + U(risk.m) + ') là phương án khác sẽ tốt hơn. Theo dõi sát con số này.');
+      const near = off.slice().sort((a, b) => a.enter / (Math.abs(a.c) || 1) - b.enter / (Math.abs(b.c) || 1))[0];
+      if (near) A.recs.push(nameOf(near.v) + (tab === 'du-an' ? ' chỉ thiếu ' + U(near.enter) + ' NPV để được chọn: nên kiểm tra lại ước tính của dự án này.' : (min ? ' sẽ đáng dùng nếu ' + word + ' giảm thêm ' + U(near.enter) + '.' : ' sẽ đáng làm nếu ' + word + ' tăng thêm ' + U(near.enter) + ', ví dụ tăng giá bán hoặc giảm chi phí.')));
+    }
+
     A.scen.forEach(s => { s.good = s.delta != null && good(s.delta); s.bad = s.delta != null && Math.abs(s.delta) > 1e-9 && !s.good; });
     return A;
+  }
+
+  /* Khoảng hệ số mục tiêu mà phương án hiện tại vẫn tối ưu, tìm bằng cách giải lại (đúng cả cho bài số nguyên).
+     Phương án cũ vẫn tối ưu khi giá trị tối ưu mới bằng đúng giá trị của phương án cũ theo hệ số mới.
+     lo, hi: khoảng hệ số; enter: với biến đang bằng 0, cần đổi hệ số thêm bao nhiêu thì nên dùng biến đó. */
+  // Làm tròn 4 chữ số có nghĩa: ngưỡng tìm bằng chia đôi nên lệch rất nhỏ, 999.993,9 thành 1.000.000
+  const sig4 = v => { if (!isFinite(v) || v === 0) return v; const p = Math.pow(10, Math.floor(Math.log10(Math.abs(v))) - 3); return Math.round(v / p) * p; };
+  function objRanges(model, sol, budgetMs) {
+    const deadline = Date.now() + (budgetMs || 1500), out = [], max = model.sense !== 'min';
+    const vars = Object.keys(model.obj).slice(0, 15), all = Object.values(model.obj).map(Math.abs).filter(v => v > 0);
+    const avg = all.length ? all.reduce((a, b) => a + b, 0) / all.length : 1;
+    const holds = (v, xv, c, dl) => {
+      if (Date.now() > deadline) throw new Error('hết giờ');
+      const m2 = clone(model); m2.obj[v] = c + dl;
+      const s2 = solve(m2), pred = sol.obj + dl * xv, tol = 1e-6 * (1 + Math.abs(pred));
+      return s2.status === 'optimal' && (max ? s2.obj <= pred + tol : s2.obj >= pred - tol);
+    };
+    // Bước lớn dần rồi chia đôi: trả về khoảng dịch tối đa theo hướng dir mà phương án vẫn giữ (Infinity nếu không gặp giới hạn)
+    const edge = (test, scale, dir) => {
+      let ok = 0, bad = null;
+      for (let k = -4; k <= 6; k++) { const t = scale * Math.pow(2, k); if (test(dir * t)) ok = t; else { bad = t; break; } }
+      if (bad == null) return Infinity;
+      for (let i = 0; i < 24; i++) { const mid = (ok + bad) / 2; if (test(dir * mid)) ok = mid; else bad = mid; }
+      return sig4((ok + bad) / 2);
+    };
+    try {
+      for (const v of vars) {
+        const c = model.obj[v], xv = sol.x[v] || 0, scale = Math.abs(c) || avg, test = dl => holds(v, xv, c, dl);
+        if (xv > 1e-9) {
+          const up = edge(test, scale, 1), down = edge(test, scale, -1);
+          // Lời hay giá dương mà ngưỡng dưới âm thì coi như giảm bao nhiêu cũng giữ
+          out.push({ v, c, x: xv, lo: c > 0 && c - down < 0 ? -Infinity : c - down, hi: c + up });
+        } else {
+          // Biến đang bằng 0: chỉ một hướng làm nó đáng dùng (tăng lời nếu max, giảm giá nếu min)
+          const e = edge(test, scale, max ? 1 : -1);
+          out.push({ v, c, x: 0, lo: max ? -Infinity : c - e, hi: max ? c + e : Infinity, enter: e });
+        }
+      }
+    } catch (e) { /* hết thời gian: trả về phần đã tính */ }
+    return out;
   }
 
   /* ---------- đọc đề bài viết bằng lời, hoặc bảng trong file (theo luật, không gọi AI) ---------- */
@@ -648,17 +705,20 @@
     const b = ch.normalize('NFD').replace(/[̀-ͯ]/g, '');
     return b.length === 1 ? b : ch;
   }).toLowerCase();
-  const MUL = { ty: 1e9, ti: 1e9, billion: 1e9, trieu: 1e6, tr: 1e6, million: 1e6, nghin: 1e3, ngan: 1e3, k: 1e3, thousand: 1e3 };
+  const MUL = { ty: 1e9, ti: 1e9, billion: 1e9, trieu: 1e6, tr: 1e6, million: 1e6, nghin: 1e3, ngan: 1e3, k: 1e3, thousand: 1e3, vnd: 1, dong: 1, usd: 1, d: 1 };
   // Mọi con số trong câu đã bỏ dấu, kèm vị trí và chữ đứng sau
   function numbers(t) {
-    const out = [], re = /(?<![a-z0-9.,])(\d+(?:[.,]\d+)*)(?:\s*(ty|ti|billion|trieu|tr|million|nghin|ngan|thousand|k|%))?(?![a-z0-9])/g;
+    // "đ" dính liền sau số (7.000đ) thành "d": phải nhận nó là đơn vị tiền, nếu không số bị cắt còn 7
+    const out = [], re = /(?<![a-z0-9.,])(\d+(?:[.,]\d+)*)(?:\s*(ty|ti|billion|trieu|tr|million|nghin|ngan|thousand|k|%|vnd|dong|usd|d))?(?![a-z0-9])/g;
     let m;
     while ((m = re.exec(t))) {
       let v = num(m[1]);
       if (!isFinite(v)) continue;
       if (m[2] && m[2] !== '%') v *= MUL[m[2]];
-      const after = t.slice(re.lastIndex, re.lastIndex + 30);
-      out.push({ v, pct: m[2] === '%' || /^\s*(phan tram|percent)/.test(after), unit: (after.match(/^\s*([a-z]+)/) || [])[1] || '', i: m.index, end: re.lastIndex, after });
+      const after = t.slice(re.lastIndex, re.lastIndex + 30), mul = m[2] && m[2] !== '%' ? MUL[m[2]] : 1;
+      // Đơn vị tiền nếu nhận ra: '$', 'đồng', hoặc '?' khi chỉ biết là tiền (k, million…)
+      const cur = m[2] === 'usd' || t[m.index - 1] === '$' || t[re.lastIndex] === '$' ? '$' : /^(ty|ti|trieu|tr|nghin|ngan|vnd|dong|d)$/.test(m[2] || '') ? 'đồng' : /^(k|billion|million|thousand)$/.test(m[2] || '') ? '?' : '';
+      out.push({ v, cur, mul, suf: m[2] || '', pct: m[2] === '%' || /^\s*(phan tram|percent)/.test(after), unit: (after.match(/^\s*([a-z]+)/) || [])[1] || '', i: m.index, end: re.lastIndex, after });
     }
     return out;
   }
@@ -725,6 +785,490 @@
       if (run.every((n, q) => !q || n.i - run[q - 1].end < 30)) { d.needs = run.map(n => n.v); got.push('nhu cầu 7 ngày: ' + d.needs.join(', ')); break; }
     }
     return { type: 'nhan-su', data: d, got, known: ['k', 'needs', 'cost'].filter(k => d[k] != null) };
+  }
+
+  /* ---------- đọc đề viết tự do: sản xuất, pha trộn, vận chuyển, chọn dự án ----------
+     Chỉ đọc chắc khi câu theo mẫu quen thuộc ("mỗi bàn lời 1,2 triệu", "bàn cần 4 giờ gỗ", "có 160 giờ gỗ").
+     Đọc được một phần thì điền sẵn bảng để người dùng bổ sung, không đoán số. */
+  const reEsc = s => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  const UNIT_RE = /^\s*(don vi|dv|ngay cong|gio cong|gio|tieng|phut|ngay|cong|kg|gam|gram|mg|g|kcal|calo|tan|ta|yen|lit|ml|l|m2|m3|met|cm|m|ha|sao|mau|cai|chiec|bo|doi|thung|hop|bao|goi|cuon|vien|chai|ly|coc|to|chen|dia|suat|phan|xe|chuyen|container|nguoi|ca|lo|me|san pham|sp)(?![a-z0-9])/;
+  // Đơn vị đếm sản phẩm, và đơn vị diện tích đất: "tối đa 500 sản phẩm", "trên 50 ha đất" là giới hạn tổng, mỗi đơn vị sản phẩm tính 1
+  const COUNT = /^(cai|chiec|bo|doi|thung|hop|san pham|sp|chai|ly|coc|to|chen|dia|goi|suat|phan)$/, TOTAL = /^(cai|chiec|bo|doi|thung|hop|san pham|sp|chai|ly|coc|to|chen|dia|goi|suat|phan|ha|sao|mau)$/;
+  const NSTOP = new Set('va hoac moi mot cho cua thi la de voi trong nhung con neu khi ma tu den toi o tai tren duoc se da dang can co nhu ve sao it khong nhieu rieng tong deu phai chi gia'.split(' '));
+  const TIMEW = new Set('tuan ngay thang nam gio ca lan dot mua quy ky nguoi con phut buoi sang chieu toi'.split(' '));
+  // Từ báo con số là lượng đang có chung, không thuộc món nào. "tối đa" thì không: "máy A làm tối đa 120 sản phẩm" vẫn nói về máy A.
+  // "có" thì yếu: "Mỗi hộp sữa giá 8.000đ, có 8 g đạm" vẫn nói về sữa, nên chỉ tính khi vế trước không nhắc món nào
+  const LIMIT_CUE = /(?<![a-z])(tong cong|tong|chi co|san co|con lai|du tru|ton kho|ngan sach|nguon von|(moi|hang|trong|mot) (ngay|tuan|thang|nam|ca|ky|quy|vu|dot))(?![a-z])/, WEAK_CUE = /(?<![a-z])(co|con)(?![a-z])/;
+  const cue = re => new RegExp('(?<![a-z])(' + re + ')(?![a-z])[^0-9]{0,22}$');
+  const C_PROFIT = cue('loi nhuan|lai rong|tien loi|tien lai|loi|lai|mang lai|thu ve|kiem duoc|co loi');
+  const C_COST = cue('chi phi|gia von|gia mua|gia nhap|von|ton|mat|het|tri gia');
+  const C_PRICE = cue('gia ban|ban voi gia|ban gia|ban ra|gia|ban');
+  const C_MAX = cue('toi da|nhieu nhat|khong qua|khong vuot qua|chi ban duoc|ban duoc|nhu cau|tieu thu|dat hang|chi co|chi');
+  const C_MIN = cue('it nhat|toi thieu|khong it hon|khong duoi|phai lam|phai san xuat|phai giao|phai co|phai dung|hop dong|cam ket');
+  const C_EQ = cue('dung|bang|chinh xac');
+  const cap1 = s => s.charAt(0).toUpperCase() + s.slice(1);
+
+  // Câu ngăn bởi . ; ! ? xuống dòng, vế ngăn bởi dấu phẩy. Dấu chấm, phẩy giữa hai chữ số (1,2 hoặc 7.000 hoặc 45, 32) không tách
+  function parts(t) {
+    const out = [];
+    let a = 0, sent = 0;
+    const digit = (i, d) => { let j = i + d; while (t[j] === ' ') j += d; return /\d/.test(t[j] || ''); };
+    for (let i = 0; i <= t.length; i++) {
+      const c = t[i], num2 = digit(i, -1) && digit(i, 1);
+      const endS = i === t.length || c === ';' || c === '!' || c === '?' || c === '\n' || (c === '.' && !num2);
+      if (endS || (c === ',' && !num2)) {
+        if (t.slice(a, i).trim()) out.push({ a, b: i, sent });
+        a = i + 1;
+        if (endS) sent++;
+      }
+    }
+    return out;
+  }
+  // Chỗ xuất hiện của từng tên trong câu đã bỏ dấu; tên dài khớp trước để "bánh mì" không bị đọc thành "bánh"
+  // raw: đề gốc có dấu. Món "đá" không khớp chữ "đã" dù bỏ dấu giống nhau; chữ gõ không dấu thì vẫn khớp
+  function mentionsOf(t, keys, raw) {
+    const out = [], taken = new Uint8Array(t.length);
+    keys.map((k, idx) => Array.isArray(k) ? k : [k, idx]).sort((a, b) => b[0].length - a[0].length).forEach(([k, idx, rk]) => {
+      const re = new RegExp('(?<![a-z0-9])' + reEsc(k).replace(/ /g, '\\s+') + '(?![a-z0-9])', 'g');
+      let m;
+      while ((m = re.exec(t))) {
+        if (taken.subarray(m.index, re.lastIndex).some(Boolean)) continue;
+        if (raw && rk) { const seg = raw.slice(m.index, re.lastIndex).toLowerCase().replace(/\s+/g, ' '); if (seg !== rk && seg !== fold(seg)) continue; }
+        taken.fill(1, m.index, re.lastIndex);
+        out.push({ k: idx, i: m.index, end: re.lastIndex });
+      }
+    });
+    return out.sort((a, b) => a.i - b.i);
+  }
+  // Cụm danh từ ngay sau một con số: đơn vị (giờ, kg…) rồi tối đa 3 từ, hoặc tên một món đã biết
+  function phrase(t, from, ms) {
+    const s = t.slice(from, from + 60), r = { unit: '', noun: '', a: from, b: from, item: -1, per: /^\s*\//.test(s) };
+    if (r.per) return r;
+    let p = 0;
+    // Tên món đứng ngay sau số được ưu tiên hơn đơn vị: "150 M2" là 150 sản phẩm M2, không phải 150 m²
+    const it0 = ms.find(m => m.i === from + s.match(/^\s*/)[0].length);
+    if (it0) { r.item = it0.k; return r; }
+    const um = s.match(UNIT_RE);
+    if (um) {
+      r.unit = um[1]; r.a = from + um[0].length - um[1].length; r.b = from + um[0].length; p = um[0].length;
+      const pm = s.slice(p).match(/^\s+(o|tai|tren|cua)(?=\s)/);
+      if (pm) p += pm[0].length;
+    }
+    p += s.slice(p).match(/^\s*/)[0].length;
+    const it = ms.find(m => m.i === from + p);
+    if (it) { r.item = it.k; return r; }
+    const w = s.slice(p).match(/^[a-z][a-z0-9]*(?: [a-z0-9]+)*/), keep = [];
+    let off = p;
+    for (const x of w ? w[0].split(' ') : []) {
+      if (keep.length === 3 || NSTOP.has(x) || /^\d/.test(x) || ms.some(m => m.i === from + off)) break;
+      keep.push(x); off += x.length + 1;
+    }
+    if (keep.length) { r.noun = keep.join(' '); if (!r.unit) r.a = from + p; r.b = from + p + r.noun.length; }
+    return r;
+  }
+  // "A, B và C ... lần lượt 45, 32 và 20 nghìn" hoặc "S1 và S2 với công suất 80 và 70": ghép số với tên theo thứ tự. Đơn vị ở số cuối áp cho cả nhóm.
+  // fb(chữ đứng trước, số con số): danh sách tên theo thứ tự khi câu không nhắc lại tên ("NPV lần lượt 10, 8, 6 tỷ")
+  function inTurn(t, P, ms, ns, fb) {
+    const out = [], used = new Set(), sents = [...new Set(P.map(p => p.sent))], inName = n => ms.some(m => n.i >= m.i && n.i < m.end);
+    const take = (grp, names, from, at, s, ps) => {
+      const last = grp[grp.length - 1], pa = (ps.find(p => p.b > at) || ps[0]).a;
+      grp.forEach((n, j) => {
+        const v = !n.suf && last.suf && last.suf !== '%' ? { ...n, v: n.v * last.mul, cur: last.cur, suf: last.suf } : !n.suf && last.pct ? { ...n, pct: true } : n;
+        out.push({ n: v, k: names[j], last, tail: t.slice(from, grp[0].i), pre: t.slice(pa, at), preAt: pa, sent: s });
+        used.add(n);
+      });
+    };
+    for (const s of sents) {
+      const ps = P.filter(p => p.sent === s), a = ps[0].a, b = ps[ps.length - 1].b;
+      const LL = [...t.slice(a, b).matchAll(/lan luot|tuong ung/g)].map(m => a + m.index);
+      let from = a;
+      LL.forEach((at, q) => {
+        const end = q + 1 < LL.length ? LL[q + 1] : b, nums = ns.filter(n => n.i > at && n.i < end && !inName(n));
+        let names = [...new Set(ms.filter(m => m.i >= from && m.i < at).map(m => m.k))];
+        if (names.length < 2) names = fb(t.slice(from, at), nums.length) || [];
+        if (names.length < 2 || nums.length < names.length) return;
+        for (let g = 0; g + names.length <= nums.length; g += names.length) take(nums.slice(g, g + names.length), names, from, at, s, ps);
+        from = nums[nums.length - 1].end;
+      });
+      if (LL.length) continue;
+      // Không có "lần lượt": mọi tên đứng trước, các số liền nhau đứng sau, chỉ số cuối kèm đơn vị
+      const inS = ms.filter(m => m.i >= a && m.end <= b), lastM = inS[inS.length - 1];
+      if (!lastM) continue;
+      const names = [...new Set(inS.map(m => m.k))], nums = ns.filter(n => n.i >= lastM.end && n.i < b && !inName(n));
+      if (names.length < 2 || nums.length !== names.length) continue;
+      if (!nums.slice(1).every((n, j) => /^\s*(?:,|va|hoac)?\s*$/.test(t.slice(nums[j].end, n.i)))) continue;
+      if (!nums.slice(0, -1).every(n => { const ph = phrase(t, n.end, ms); return !ph.unit && !ph.noun && ph.item < 0 && !ph.per; })) continue;
+      take(nums, names, a, nums[0].i, s, ps);
+    }
+    return { out, used };
+  }
+
+  // Tên các món (sản phẩm, nguyên liệu, máy…) trong đề
+  const NAME_LIST = /(?<![a-z])(lam|san xuat|che tao|dong|nuong|nau|che bien|lap rap|trong|nuoi|kinh doanh|ban|pha|tron|phoi tron|tu|gom|mua|chon giua|gia cong|xay|dung)\s+/g;
+  const ALIAS_NO = new Set('may gio ngay cong tien von nuoc dat go thit bot san loai mon hang khach lam mua mo ban xay trong nuoi thue tuyen dau'.split(' '));
+  function itemNames(raw, t) {
+    // each: tên đứng sau "mỗi", nên "mỗi ngày tôi", "mỗi ca" là chỉ thời gian, không phải món
+    const found = [], add = (name, key, each) => { key = key.trim(); const w = key.split(' ')[0]; if (key && !TIMEW.has(key) && !(each && (TIMEW.has(w) || NSTOP.has(w))) && !found.some(f => f.key === key)) found.push({ name: cap1(name.trim()), key, raw: name.trim().toLowerCase() }); };
+    found.skip = [];
+    // 1. Danh sách sau động từ: "làm bàn và ghế", "trộn từ ngô, đậu nành và cám", "sản xuất 3 sản phẩm A, B, C"
+    let m;
+    NAME_LIST.lastIndex = 0;
+    while ((m = NAME_LIST.exec(t)) && !found.length) {
+      let p = NAME_LIST.lastIndex, cls = '';
+      const head = t.slice(p).match(/^(?:(?:cac|nhung)\s+)?((?:hai|ba|bon|nam|sau|bay|tam|chin|muoi|\d+)\s+)?((du an|loai san pham|loai|san pham|mat hang|mon|dong|mau|kieu|nguyen lieu|thanh phan)(?![a-z0-9])\s*)?(:\s*)?/);
+      if (head[3]) cls = raw.substr(p + head[0].indexOf(head[3]), head[3].length);
+      const at0 = p;
+      p += head[0].length;
+      const seg = t.slice(p).match(/^[^.;:!?\n()]*/)[0].split(/\s(?:voi|co|moi (?:ngay|tuan|thang|nam|ca|quy|ky|dot|vu|lan|gio|kg|tan|lit|san pham|cai|don vi)|de|nham|trong|bang|sao cho|thi|nhu sau|tu|la|cho|tai|duoc|nhung|neu|can|ma|deu|hang|tren)\s/)[0];
+      const items = [];
+      const re = /([^,&]+?)(?:\s*,\s*|\s+va\s+|\s+hoac\s+|\s*&\s*|$)/g;
+      let q;
+      while ((q = re.exec(seg)) && q[0]) items.push({ a: p + q.index, s: q[1] });
+      // "bán áo và quần, áo lời 50k": danh sách dừng ở món đầu tiên có số
+      const cut = items.findIndex(x => /\d/.test(x.s));
+      if (cut >= 0) items.length = cut;
+      const ok = items.length >= 2 && items.every(x => /^[a-z]/.test(x.s.trim()) && x.s.trim().split(/\s+/).length <= 4);
+      // "sản xuất 3 sản phẩm": số 3 là số loại, không phải số liệu
+      if (ok && head[1]) found.skip.push(at0);
+      if (ok) items.forEach(x => {
+        const s = x.s.trim(), a = x.a + x.s.indexOf(s), nm = raw.substr(a, s.length);
+        add(s.length <= 2 && cls ? cls + ' ' + nm : nm, s);
+      });
+    }
+    // 2. "mỗi bàn lời…", "mỗi kg ngô có…", "trồng lúa lãi…"
+    const EACH = /(?<![a-z])(?:moi|trong|nuoi|lam|san xuat)\s+(?:(?:cai|chiec|bo|doi|kg|lit|tan|thung|hop|bao|goi|don vi|san pham|sp|m|met|phan|suat|chai)\s+)?([a-z][a-z0-9]*(?:\s+[a-z0-9]+){0,2}?)\s+(?:thi\s+)?(?:loi|lai|co loi|mang lai|thu ve|can|dung|ton|mat|het|chua|co|cung cap|gia|su dung|chiem|ban duoc)(?![a-z])/g;
+    if (!found.length) while ((m = EACH.exec(t))) add(raw.substr(m.index + m[0].indexOf(m[1]), m[1].length), m[1], true);
+    // 3. Nhãn kèm ký hiệu: "sản phẩm A", "máy 2", "loại B"
+    const LABEL = /(?<![a-z])(san pham|loai|mat hang|mon|nguyen lieu|mau|may|day chuyen|xuong|nha cung cap|phan|quang|thuc an|goi|combo)\s+([a-z0-9]{1,2})(?![a-z0-9])/g;
+    // Ký hiệu phải viết hoa hoặc là số trong đề gốc, để "mỗi loại để" không thành món "Loại để"
+    if (found.length < 2) while ((m = LABEL.exec(t))) if (/^[A-Z0-9]{1,2}$/.test(raw.substr(m.index + m[0].length - m[2].length, m[2].length))) add(raw.substr(m.index, m[0].length), /^\d+$/.test(m[2]) ? m[0] : m[2]);
+    // Tên gọi tắt bằng chữ đầu: "áo sơ mi" thì đề hay viết "áo". Chỉ khi chữ đầu không trùng món khác và không phải từ chỉ nguồn lực
+    found.forEach(f => {
+      const w = f.key.split(' ')[0];
+      if (f.key !== w && w.length > 1 && !ALIAS_NO.has(w) && found.every(g => g === f || g.key.split(' ')[0] !== w)) f.alias = w;
+    });
+    return found;
+  }
+  // Mỗi con số trong đề kèm món nó nói tới (chủ ngữ), cụm danh từ đi sau và phần câu đứng trước
+  function scan(raw, t, items) {
+    const ms = mentionsOf(t, items.flatMap((x, i) => x.alias ? [[x.key, i, x.raw], [x.alias, i, x.raw && x.raw.split(' ')[0]]] : [[x.key, i, x.raw]]), raw), P = parts(t), ns = numbers(t), F = [], last = [], hdr = {};
+    const lt = inTurn(t, P, ms, ns.filter(n => !(items.skip || []).includes(n.i)), (pre, c) => items.length >= 2 && c >= items.length ? items.map((x, i) => i) : null);
+    lt.out.forEach(o => {
+      const ph = phrase(t, o.last.end, ms);
+      let key = ph.noun, label = ph.noun ? raw.slice(ph.a, ph.b) : '';
+      // "Giờ lắp ráp mỗi loại lần lượt 2, 3, 1 giờ": tên nguồn lực là chữ đứng trước "lần lượt"
+      const pre = o.pre.replace(/\s*(?:(?:moi|cua|cho)\s+(?:loai|san pham|mon|thu|cai|chiec)\s*)?$/, ''), w = pre.match(/(?:[a-z][a-z0-9]* ?){1,3}$/);
+      const ws = !key && w && !ms.some(m => m.i >= o.preAt + w.index && m.i < o.preAt + pre.length) ? w[0].trim().split(' ').filter(x => !NSTOP.has(x)) : [];
+      if (ws.length) { key = ws.join(' '); const at = o.preAt + pre.lastIndexOf(key); label = raw.substr(at, key.length); }
+      if (!key) { key = ph.unit; label = raw.slice(ph.a, ph.b); }
+      F.push({ n: o.n, item: o.k, mk: -1, ph, key, label, tail: o.tail, sent: o.sent });
+    });
+    P.forEach((p, pi) => {
+      const inP = ms.filter(m => m.i >= p.a && m.end <= p.b), prev = pi > 0 && P[pi - 1].sent === p.sent ? last[pi - 1] : -1;
+      if (hdr[p.sent] === undefined) {
+        // "Gỗ: bàn cần 4 giờ, ghế 1 giờ" thì "gỗ" là tên nguồn lực cho cả câu
+        const h = t.slice(p.a, p.b).match(/^\s*([a-z][a-z0-9]*(?: [a-z0-9]+){0,2})\s*:/);
+        hdr[p.sent] = h && !inP.some(m => m.i < p.a + h[0].length) ? { key: h[1], label: raw.substr(p.a + h[0].indexOf(h[1]), h[1].length) } : null;
+      }
+      last[pi] = inP.length ? inP[inP.length - 1].k : prev;
+      for (const n of ns.filter(n => n.i >= p.a && n.i < p.b && !lt.used.has(n) && !(items.skip || []).includes(n.i) && !ms.some(m => n.i >= m.i && n.i < m.end))) {
+        const ph = phrase(t, n.end, ms), tail = t.slice(p.a, n.i);
+        const bef = inP.filter(m => m.end <= n.i), aft = inP.find(m => m.i >= n.end);
+        const item = bef.length ? bef[bef.length - 1].k : LIMIT_CUE.test(tail) || (prev < 0 && WEAK_CUE.test(tail)) ? -1 : aft ? aft.k : prev;
+        let key = ph.noun, label = ph.noun ? raw.slice(ph.a, ph.b) : '';
+        if (!key && ph.unit && hdr[p.sent]) ({ key, label } = hdr[p.sent]);
+        if (!key && ph.unit && item < 0) {
+          // "Máy A có 40 giờ": tên nguồn lực đứng trước số
+          const cm = tail.match(/\s*(?:co|chi co|san co|con lai|con|gioi han|cong suat|:)\s*$/), b = cm ? tail.slice(0, cm.index) : '', w = b.match(/(?:[a-z][a-z0-9]* ?){1,3}$/);
+          const ws = w ? w[0].trim().split(' ').filter(x => !NSTOP.has(x) && !TIMEW.has(x)) : [];
+          if (ws.length) { key = ws.join(' '); const at = p.a + b.lastIndexOf(key); label = at >= p.a ? raw.substr(at, key.length) + ' (' + raw.slice(ph.a, ph.b) + ')' : ''; }
+        }
+        if (!key) { key = ph.unit; label = raw.slice(ph.a, ph.b); }
+        F.push({ n, item: ph.item >= 0 ? -1 : item, mk: ph.item, ph, key, label, tail, sent: p.sent });
+        if (ph.item < 0) last[pi] = item;
+      }
+    });
+    return F;
+  }
+  // Hai tên nguồn lực là một khi trùng nhau hoặc một tên chứa đủ các từ của tên kia ("gỗ" và "xưởng gỗ")
+  const sameKey = (a, b) => { if (a === b) return true; const A = a.split(' '), B = b.split(' '); return A.every(x => B.includes(x)) || B.every(x => A.includes(x)); };
+  const curOf = list => list.includes('$') ? '$' : list.some(c => c === 'đồng' || c === '?') ? 'đồng' : '';
+
+  function readMix(raw, t, items, F) {
+    const n = items.length, val = Array(n).fill(null), price = Array(n).fill(null), cost = Array(n).fill(null), max = Array(n).fill(''), min = Array(n).fill('');
+    const R = [], curs = [], got = [];
+    // Tìm nguồn lực theo tên; số chỉ có đơn vị ("cà phê 2 phút") khớp nguồn lực cùng đơn vị. Ưu tiên nguồn lực nêu trong cùng câu
+    const findRes = (f, create) => {
+      const bare = f.key === f.ph.unit, c = R.filter(r => sameKey(r.key, f.key) || (f.ph.unit && r.unit === f.ph.unit && (bare || r.bare)));
+      let r = c.find(r => r.sent === f.sent) || (create ? c[0] : c.find(r => r.limit == null));
+      if (!r && create) R.push(r = { key: f.key, label: f.label, unit: f.ph.unit, bare, sent: f.sent, use: Array(n).fill(0), limit: null });
+      else if (r && r.bare && !bare) Object.assign(r, { key: f.key, label: f.label, bare: false });
+      return r;
+    };
+    const lims = [], slot = { val, cost, price, min, max };
+    let prev = { sent: -1, role: null };
+    for (const f of F) {
+      const tl = f.tail.slice(-44), v = f.n.v, money = !!f.n.cur;
+      if (f.mk >= 0) { (C_MIN.test(tl) ? min : max)[f.mk] = v; continue; }
+      const resource = f.key && !money && !f.n.pct && !(COUNT.test(f.key) && !f.ph.noun);
+      if (f.item >= 0) {
+        if (resource && !C_PROFIT.test(tl)) { findRes(f, true).use[f.item] = v; continue; }
+        // Số tiền là lời, giá hay chi phí; số đếm là giới hạn bán. "Bàn lời 1,2 triệu, ghế 0,5 triệu": số sau không nhắc lại chữ "lời" thì theo vai trò số trước cùng câu
+        let role = C_PROFIT.test(tl) ? 'val' : money ? (C_COST.test(tl) ? 'cost' : C_PRICE.test(tl) ? 'price' : null)
+          : C_MIN.test(tl) ? 'min' : C_MAX.test(tl) ? 'max' : C_COST.test(tl) ? 'cost' : C_PRICE.test(tl) ? 'price' : null;
+        if (!role && prev.sent === f.sent && prev.money === money) role = prev.role;
+        if (!role) continue;
+        slot[role][f.item] = v;
+        if (role === 'val' || role === 'cost' || role === 'price') curs.push(f.n.cur);
+        prev = { sent: f.sent, role, money };
+      } else if (f.key && !money && !f.n.pct) lims.push(f);
+    }
+    for (const f of lims) {
+      const r = findRes(f, false);
+      if (r) { if (r.limit == null) r.limit = f.n.v; }
+      // "làm tối đa 200 ly mỗi ngày", "có 100 ha đất": giới hạn tổng, mỗi đơn vị sản phẩm tính 1
+      else if (TOTAL.test(f.ph.unit) && !R.some(x => x.total)) R.push({ key: f.key, label: f.ph.noun ? f.label : 'Tổng sản lượng', total: true, use: Array(n).fill(1), limit: f.n.v });
+    }
+    const products = items.map((it, i) => ({ name: it.name, value: val[i] != null ? val[i] : price[i] != null && cost[i] != null ? price[i] - cost[i] : '', max: max[i], min: min[i] }));
+    const known = products.filter(p => p.value !== ''), withRes = R.filter(r => r.use.some(Boolean));
+    if (!known.length || (!withRes.length && known.length < 2)) return null;
+    products.forEach(p => { if (p.value !== '') got.push(lc(p.name) + ' lời ' + fmtv(p.value)); if (p.max !== '') got.push('bán tối đa ' + fmtv(p.max) + ' ' + lc(p.name)); if (p.min !== '') got.push('làm ít nhất ' + fmtv(p.min) + ' ' + lc(p.name)); });
+    withRes.forEach(r => { if (r.limit != null) got.push('có ' + fmtv(r.limit) + ' ' + lc(r.label)); });
+    const complete = known.length === n && withRes.length > 0 && withRes.every(r => r.limit != null);
+    const integer = /(?<![a-z])(cai|chiec|bo|doi|thung|hop(?! (dong|tac|ly|le|phap))|ly|to|so nguyen)(?![a-z])/.test(t);
+    const data = { integer, unit: curOf(curs), products, res: withRes.length ? withRes.map(r => ({ name: cap1(r.label || r.key), limit: r.limit == null ? '' : r.limit })) : [{ name: 'Nguồn lực 1', limit: '' }],
+      use: products.map((p, i) => withRes.length ? withRes.map(r => r.use[i]) : [0]) };
+    return { kind: 'type', type: 'mix', ranked: ['mix'], close: false, data, got, known: complete ? ['grid', 'int'] : [], complete, src: 'text' };
+  }
+
+  const ident = (s, used) => {
+    let b = String(s).normalize('NFC').toLowerCase().replace(/[^\p{L}\p{N}]+/gu, '_').replace(/^_+|_+$/g, '') || 'x';
+    if (!/^\p{L}/u.test(b)) b = 'x_' + b;
+    let k = b, i = 2;
+    while (used.has(k)) k = b + '_' + i++;
+    used.add(k);
+    return k;
+  };
+  function readBlend(raw, t, items, F) {
+    const n = items.length, cost = Array(n).fill(null), up = Array(n).fill(null), lo = Array(n).fill(null), N = [], reqs = [], curs = [], got = [], share = [];
+    const nut = (key, label) => { let r = N.find(x => sameKey(x.key, key)); if (!r) N.push(r = { key, label, a: Array(n).fill(0) }); return r; };
+    for (const f of F) {
+      const tl = f.tail.slice(-44), v = f.n.v, plain = !f.ph.noun && (!f.key || COUNT.test(f.key) || f.key === f.ph.unit);
+      if (f.mk >= 0) { (C_MIN.test(tl) ? lo : up)[f.mk] = v; continue; }
+      if (f.item >= 0) {
+        if ((f.n.cur || f.ph.per) && !f.n.pct) { cost[f.item] = v; curs.push(f.n.cur); }
+        else if (!f.n.pct && plain && (C_MAX.test(tl) || C_MIN.test(tl))) (C_MIN.test(tl) ? lo : up)[f.item] = v;
+        // "Xi măng chiếm ít nhất 15%": tỷ lệ của món đó trong tổng hỗn hợp
+        else if (f.n.pct && !f.key) share.push({ i: f.item, op: C_MIN.test(tl) ? '>=' : C_MAX.test(tl) ? '<=' : '=', v: v / 100 });
+        else if (f.n.pct && f.key) nut(f.key, f.label).a[f.item] = v / 100;
+        else if (f.key && !COUNT.test(f.key)) nut(f.key, f.label).a[f.item] = v;
+        else if (C_COST.test(tl) || C_PRICE.test(tl)) { cost[f.item] = v; curs.push(f.n.cur); }
+      } else if (!f.n.cur) reqs.push(f);
+    }
+    // Yêu cầu: "cần ít nhất 800 kg thức ăn" (tổng), "đạm ít nhất 30%" (tỷ lệ), "ít nhất 100 đơn vị đạm"
+    const R = [];
+    let op0 = '>=', s0 = -1;
+    for (const f of reqs) {
+      // "cần ít nhất" là yêu cầu (>=); "có", "chỉ có", "tối đa" là giới hạn (<=)
+      const tl = f.tail.slice(-44), op = C_MIN.test(tl) || /(?<![a-z])(can|yeu cau|phai|du)(?![a-z])/.test(tl) ? '>=' : C_MAX.test(tl) || /(?<![a-z])(co|chi co|san co|con)(?![a-z])/.test(tl) ? '<=' : C_EQ.test(tl) ? '=' : f.sent === s0 ? op0 : '>=';
+      op0 = op; s0 = f.sent;
+      let target = f.key ? N.find(x => sameKey(x.key, f.key)) : null;
+      if (!target) { const hits = N.map(x => ({ x, at: f.tail.lastIndexOf(x.key) })).filter(h => h.at >= 0).sort((a, b) => b.at - a.at); if (hits.length && (f.n.pct || !f.ph.noun)) target = hits[0].x; }
+      if (f.n.pct) { if (target) R.push({ nut: target, op, v: f.n.v / 100, pct: true }); }
+      else if (target) R.push({ nut: target, op, v: f.n.v });
+      else if (f.key) R.push({ total: true, op, v: f.n.v, label: f.label });
+    }
+    if (!cost.some(c => c != null) || !R.some(r => !r.pct && r.op !== '<=')) return null;
+    if (cost.some(c => c == null)) return { partial: true };
+    const used = new Set(), V = items.map(it => ident(it.name, used)), sum = (a, tol) => V.map((v, i) => [a[i], v]).filter(([c]) => Math.abs(c) > (tol || 0)).map(([c, v]) => (c === 1 ? '' : fmt(c) + ' ') + v).join(' + ') || '0';
+    const lines = ['// Lượng dùng của mỗi nguyên liệu, phương án: ' + V.join(', '), 'min: ' + sum(cost)];
+    R.forEach(r => {
+      const nm = ident(r.total ? 'tổng lượng' : r.nut.label.replace(/^(kg|g|gam|đơn vị|đv|mg)\s+/i, '') + (r.pct ? ' tỷ lệ' : '') + (r.op === '<=' ? ' tối đa' : r.op === '>=' ? ' tối thiểu' : ''), used);
+      if (r.total) lines.push(nm + ': ' + sum(V.map(() => 1)) + ' ' + r.op + ' ' + fmt(r.v));
+      else if (r.pct) lines.push(nm + ': ' + sum(r.nut.a) + ' ' + r.op + ' ' + sum(V.map(() => r.v)));
+      else lines.push(nm + ': ' + sum(r.nut.a) + ' ' + r.op + ' ' + fmt(r.v));
+      got.push((r.total ? 'tổng lượng' : r.nut.label) + (r.op === '>=' ? ' ít nhất ' : r.op === '<=' ? ' tối đa ' : ' đúng ') + (r.pct ? fmtv(r.v * 100) + '%' : fmtv(r.v)));
+    });
+    share.forEach(s => {
+      lines.push(ident(items[s.i].name + ' tỷ lệ', used) + ': ' + V[s.i] + ' ' + s.op + ' ' + sum(V.map(() => s.v)));
+      got.push(lc(items[s.i].name) + (s.op === '>=' ? ' chiếm ít nhất ' : s.op === '<=' ? ' chiếm tối đa ' : ' chiếm đúng ') + fmtv(s.v * 100) + '%');
+    });
+    V.forEach((v, i) => {
+      if (up[i] != null) lines.push(ident('có sẵn ' + items[i].name, used) + ': ' + v + ' <= ' + fmt(up[i]));
+      if (lo[i] != null) lines.push(ident('dùng ít nhất ' + items[i].name, used) + ': ' + v + ' >= ' + fmt(lo[i]));
+    });
+    got.unshift(...V.map((v, i) => lc(items[i].name) + ' giá ' + fmtv(cost[i])));
+    const text = lines.join('\n');
+    try { return { kind: 'lp', model: parse(text), text, prose: true, complete: true, objName: 'Tổng chi phí', unit: curOf(curs), got }; } catch (e) { return null; }
+  }
+
+  // Vận chuyển: "từ Hà Nội đến Huế 50 nghìn một tấn, đến Vinh 30", "kho Hà Nội có 300 tấn", "Huế cần 150 tấn"
+  const PLACE = /^(nha kho|kho|nha may|xuong|cua hang|dai ly|cang|thanh pho|tp|tinh|chi nhanh|diem|sieu thi|co so|noi)\s+/;
+  function readShip(raw, t) {
+    const ns = numbers(t), routes = [], names = [];
+    const nameOf = (a, s) => {
+      const full = s.trim(), k = full.replace(PLACE, ''), at = a + s.indexOf(k), at0 = a + s.indexOf(full);
+      let x = names.find(q => q.key === k);
+      if (!x) names.push(x = { key: k, name: cap1(raw.substr(k.length <= 3 ? at0 : at, k.length <= 3 ? full.length : k.length)) });
+      return x;
+    };
+    const FROM = /(?<![a-z])tu\s+([a-z0-9]+(?:\s+[a-z0-9]+){0,3}?)\s+(?=(?:den|toi|di|sang|ve)\s)/g;
+    let m;
+    const anchors = [];
+    while ((m = FROM.exec(t))) anchors.push({ i: m.index, end: FROM.lastIndex, src: nameOf(m.index + m[0].indexOf(m[1]), m[1]) });
+    anchors.forEach((an, q) => {
+      const stop = q + 1 < anchors.length ? anchors[q + 1].i : t.length, seg = t.slice(an.end, stop);
+      // "từ Hà Nội đến Huế, Vinh và Quảng Ngãi lần lượt 50, 30, 70 nghìn"
+      const lt = seg.match(/^\s*(?:den|toi|di|sang|ve)\s+([a-z0-9 ,]+?)\s+(?:(?:la|co|voi|thi|mat|ton|het)\s+)?(?:(?:cuoc|chi phi|gia|lai|loi nhuan|phi)\s+)?(?:(?:moi|mot)\s+[a-z]+\s+)?(?:lan luot|tuong ung)\s*(?:la\s*)?:?\s*/);
+      if (lt) {
+        const list = [];
+        lt[1].replace(/[a-z0-9]+(?: [a-z0-9]+)*/g, (w, o) => { w.split(/ va | hoac /).forEach(x => { if (x && x !== 'va') list.push({ a: an.end + lt.index + lt[0].indexOf(lt[1]) + o + w.indexOf(x), s: x }); }); return w; });
+        const nums = ns.filter(n => n.i >= an.end + lt[0].length && n.i < stop).slice(0, list.length), last = nums[nums.length - 1];
+        if (list.length >= 2 && nums.length === list.length) {
+          list.forEach((d, j) => routes.push({ src: an.src, dst: nameOf(d.a, d.s), n: !nums[j].suf && last.suf ? { ...nums[j], v: nums[j].v * last.mul, cur: last.cur } : nums[j] }));
+          return;
+        }
+      }
+      const TO = /(?:^|[\s,;])(?:den|toi(?! da| thieu)|di|sang|ve)\s+([a-z0-9]+(?:\s+[a-z0-9]+){0,3}?)\s*(?:(?:la|mat|ton|het|cuoc|gia|chi phi|phi|thi|lai|loi nhuan|loi|moi\s+[a-z]+|mot\s+[a-z]+|[:=-])\s*)*(?=\d|\$)/g;
+      let d;
+      while ((d = TO.exec(seg))) {
+        const at = an.end + TO.lastIndex, a0 = an.end + d.index + d[0].indexOf(d[1]);
+        let n = ns.find(x => x.i === at || x.i === at + 1), nm = d[1];
+        if (!n) continue;
+        // "đến Quận 1 là 40 nghìn": số 1 thuộc tên nơi nhận, cước là số sau
+        if (!n.suf && !n.cur && /^\s*(?:la|mat|ton|het|cuoc|gia|phi|chi phi|thi|lai|loi nhuan|loi|[:=-])\s*\$?\d/.test(t.slice(n.end))) {
+          nm = t.slice(a0, n.end);
+          n = ns.find(x => x.i > n.end);
+          if (!n) continue;
+          TO.lastIndex = n.end - an.end;
+        }
+        routes.push({ src: an.src, dst: nameOf(a0, nm), n });
+      }
+    });
+    if (routes.length < 2) return null;
+    const S = [...new Set(routes.map(r => r.src))], D = [...new Set(routes.map(r => r.dst))], used = new Set(routes.map(r => r.n));
+    // Nơi gửi và nơi nhận phải khác nhau ("từ nhà đến trường rồi từ trường về nhà" không phải bài vận chuyển)
+    if (S.some(x => D.includes(x))) return null;
+    const P = parts(t), ms = mentionsOf(t, names.map(x => x.key)), cap = new Map(), need = new Map();
+    const put = (x, v, tl) => { const isS = S.includes(x), isD = D.includes(x); if (isS && isD) (/(can|nhu cau|dat|tieu thu|nhan)/.test(tl) ? need : cap).set(x, v); else if (isS) cap.set(x, v); else if (isD) need.set(x, v); };
+    // "ba chợ cần lần lượt 70, 90, 60 tấn": theo thứ tự nơi nhận (hoặc nơi gửi) đã nêu ở các tuyến
+    const lt = inTurn(t, P, ms, ns.filter(n => !used.has(n)), (pre, c) => {
+      const need = /(?<![a-z])(can|nhu cau|dat|tieu thu|nhan)(?![a-z])/.test(pre), cap = /(?<![a-z])(co|cung cap|cong suat|san xuat|chua|khai thac)(?![a-z])/.test(pre);
+      const L = need && !cap ? D : cap && !need ? S : null;
+      return L && c >= L.length ? L.map(x => names.indexOf(x)) : null;
+    });
+    lt.out.forEach(o => put(names[o.k], o.n.v, o.tail));
+    for (const n of ns) {
+      if (used.has(n) || lt.used.has(n) || ms.some(m => n.i >= m.i && n.i < m.end)) continue;
+      const p = P.find(p => n.i >= p.a && n.i < p.b); if (!p) continue;
+      const bef = ms.filter(x => x.end <= n.i && x.i >= p.a);
+      if (bef.length) put(names[bef[bef.length - 1].k], n.v, t.slice(p.a, n.i));
+    }
+    const sense = /(loi nhuan|lai|loi)(?![a-z])/.test(t) && !/(cuoc|chi phi|phi van chuyen|gia van chuyen)/.test(t) ? 'max' : 'min';
+    const integer = /(?<![a-z])(xe|chiec|cai|container|thung|kien|bao)(?![a-z])/.test(t);
+    const data = { sense, dop: sense === 'max' ? '<=' : '>=', integer, unit: curOf(routes.map(r => r.n.cur)),
+      supply: S.map(x => ({ name: x.name, cap: cap.has(x) ? cap.get(x) : '' })), demand: D.map(x => ({ name: x.name, need: need.has(x) ? need.get(x) : '' })),
+      cost: S.map(s => D.map(d => { const r = routes.find(r => r.src === s && r.dst === d); return r ? r.n.v : ''; })) };
+    const complete = S.every(x => cap.has(x)) && D.every(x => need.has(x));
+    const got = [S.length + ' nơi gửi (' + S.map(x => x.name + (cap.has(x) ? ' ' + fmtv(cap.get(x)) : '')).join(', ') + ')', D.length + ' nơi nhận (' + D.map(x => x.name + (need.has(x) ? ' ' + fmtv(need.get(x)) : '')).join(', ') + ')', routes.length + ' tuyến có ' + (sense === 'max' ? 'lợi nhuận' : 'cước')];
+    return { kind: 'type', type: 'van-tai', ranked: ['van-tai'], close: false, data, got, known: complete ? ['grid', 'dop'] : [], complete, src: 'text' };
+  }
+
+  // Chọn dự án: "dự án A cần vốn 2 tỷ, NPV 3 tỷ", "ngân sách 5 tỷ", "nếu làm A thì phải làm B", "chọn tối đa 2 dự án"
+  const PSTOP = new Set('nay do tren sau khac moi nao thi co can deu cua va la voi duoc se tot lon nho dau tu von gom sau cac nhung'.split(' '));
+  const PW = '(du an|startup|phuong an|hang muc)', NUMW = { hai: 2, ba: 3, bon: 4, nam: 5, sau: 6, bay: 7, tam: 8, chin: 9, muoi: 10 };
+  function readProjects(raw, t) {
+    if (!new RegExp('(?<![a-z])' + PW + '(?![a-z])').test(t)) return null;
+    let items = [], m;
+    const add = (tok, a, word) => {
+      if (PSTOP.has(tok) || items.some(x => x.tok === tok)) return;
+      const label = /^\d+$/.test(tok) || /^[a-z]$/.test(tok) || /\d/.test(tok);
+      items.push({ tok, at: a, key: /^\d+$/.test(tok) ? word + ' ' + tok : tok, name: cap1(raw.substr(a - word.length - 1, word.length)) + ' ' + (label ? raw.substr(a, tok.length).toUpperCase() : raw.substr(a, tok.length)) });
+    };
+    const ONE = new RegExp('(?<![a-z])' + PW + '\\s+([a-z0-9]{1,12})(?![a-z0-9])', 'g');
+    while ((m = ONE.exec(t))) add(m[2], m.index + m[0].length - m[2].length, m[1]);
+    // Danh sách ký hiệu: "dự án X, Y, Z và W", "dự án P1, P2"
+    const TK = '(?<![a-z0-9])(?:[a-z]\\d{0,2}|\\d{1,2})(?![a-z0-9])';
+    const LIST = new RegExp('(?<![a-z])' + PW + '\\s*(?:la|gom|sau|:)?\\s*:?\\s*(' + TK + '(?:\\s*(?:,|va|hoac)\\s*' + TK + ')+)', 'g');
+    while ((m = LIST.exec(t))) { const s0 = m.index + m[0].length - m[2].length, w = m[1]; m[2].replace(new RegExp(TK, 'g'), (tok, o) => { const a = s0 + o; const old = items.find(x => x.tok === tok); if (old) old.at = Math.min(old.at, a); else items.push({ tok, at: a, key: /^\d+$/.test(tok) ? w + ' ' + tok : tok, name: cap1(raw.substr(m.index, w.length)) + ' ' + raw.substr(a, tok.length).toUpperCase() }); return tok; }); }
+    items.sort((x, y) => x.at - y.at);
+    // "Có 5 dự án" mà chỉ nhắc vài dự án theo số: dựng đủ Dự án 1…5. "Có 4 dự án: A cần…" thì lấy các ký hiệu viết hoa
+    const cm = new RegExp('(?<![a-z])(\\d+|' + Object.keys(NUMW).join('|') + ')\\s+' + PW + '(?![a-z])').exec(t);
+    const N = cm ? (NUMW[cm[1]] || +cm[1]) : 0;
+    if (N >= 2 && N <= 30 && items.length < N) {
+      const w = cm[2], caps = [...new Set([...raw.slice(cm.index).matchAll(/(?<![\p{L}\d])([A-Z]\d?)(?![\p{L}\d])/gu)].map(x => x[1]))];
+      if (items.every(x => /^\d+$/.test(x.tok))) items = Array.from({ length: N }, (_, i) => ({ tok: String(i + 1), key: w + ' ' + (i + 1), name: cap1(raw.substr(cm.index + cm[0].length - w.length, w.length)) + ' ' + (i + 1) }));
+      else if (caps.length === N) items = caps.map(c => ({ tok: c.toLowerCase(), key: c.toLowerCase(), name: cap1(raw.substr(cm.index + cm[0].length - w.length, w.length)) + ' ' + c }));
+    }
+    // Dự án có tên: "chọn giữa các dự án: mở chi nhánh, mua máy mới, làm marketing"
+    if (items.length < 2) items = itemNames(raw, t).map(x => ({ tok: x.key, key: x.key, name: x.name, raw: x.raw, alias: x.alias }));
+    if (items.length < 2) return null;
+    const F = scan(raw, t, items);
+    const n = items.length, val = Array(n).fill(null), R = [], curs = [], logic = [], got = [];
+    // Nguồn lực theo tên; số chỉ có đơn vị ("9 người") khớp nguồn lực cùng đơn vị
+    const res = (key, label, unit, create) => {
+      let r = R.find(x => sameKey(x.key, key)) || (unit && key === unit ? R.find(x => x.unit === unit) : null);
+      if (!r && create) R.push(r = { key, label, unit, use: Array(n).fill(0), limit: null });
+      return r;
+    };
+    const C_VAL = cue('npv|loi nhuan|loi ich|gia tri|thu ve|mang lai|sinh loi|lai|loi|hieu qua|doanh thu');
+    const C_BUD = /(?<![a-z])(ngan sach|tong von|von|co|toi da|chi co|gioi han|nguon von|quy|tien)(?![a-z])/;
+    let prevVal = { sent: -1, v: false };
+    for (const f of F) {
+      const tl = f.tail.slice(-44), v = f.n.v, money = !!f.n.cur || (!f.key && !f.n.pct);
+      if (f.item >= 0) {
+        // "Dự án A NPV 6 tỷ, B 4 tỷ": số sau không nhắc lại "NPV" thì theo số trước trong cùng câu
+        const isVal = C_VAL.test(tl) || (money && !/(?<![a-z])(von|can|chi phi|dau tu|ton|mat)(?![a-z])[^0-9]{0,22}$/.test(tl) && prevVal.sent === f.sent && prevVal.v);
+        if (isVal) { val[f.item] = v; curs.push(f.n.cur); }
+        else if (money) { res('von', 'Vốn', '', true).use[f.item] = v; curs.push(f.n.cur); }
+        else if (f.key) res(f.key, cap1(f.label), f.ph.unit, true).use[f.item] = v;
+        prevVal = { sent: f.sent, v: isVal };
+      } else if (money && C_BUD.test(f.tail)) { const r = res('von', 'Vốn', '', true); if (r.limit == null) r.limit = v; }
+      else if (f.key && !f.n.cur) { const r = res(f.key, '', f.ph.unit, false); if (r && r.limit == null) r.limit = v; }
+    }
+    // Điều kiện giữa các dự án. Tên trong câu điều kiện là ký hiệu (A, 1) hoặc tên đầy đủ
+    const toks = items.map((x, i) => [x.key, i]).concat(items.map((x, i) => [x.tok, i])).filter(([k]) => k).sort((a, b) => b[0].length - a[0].length);
+    const NAME = '(' + toks.map(([k]) => reEsc(k).replace(/ /g, '\\s+')).join('|') + ')';
+    const idx = s0 => { const k = s0.replace(/\s+/g, ' '); const f = toks.find(([x]) => x === k); return f ? f[1] + 1 : null; };
+    const P_ = '(?:' + PW + '\\s+)?', V_ = '(?:chon|lam|dau tu|thuc hien|trien khai)';
+    const spans = [];
+    const IF = new RegExp('(?:neu\\s+' + V_ + '?\\s*' + P_ + NAME + '\\s*,?\\s*(?:thi\\s+)?|' + V_ + '\\s+' + P_ + NAME + '\\s*,?\\s*thi\\s+)(?:cung\\s+)?(?:phai|bat buoc|can)\\s+(?:' + V_ + '|co)?\\s*(?:ca\\s+)?' + P_ + NAME + '(?![a-z0-9])', 'g');
+    while ((m = IF.exec(t))) { const a = idx(m[2] || m[4]), b = idx(m[6]); if (a && b && a !== b) { logic.push({ type: 'if', a, b }); spans.push([m.index, IF.lastIndex]); got.push('làm ' + items[a - 1].name + ' thì phải làm ' + items[b - 1].name); } }
+    const XOR = new RegExp('(?:chi (?:duoc )?chon (?:mot|1) trong (?:hai )?(?:' + PW + ' )?' + NAME + ' (?:va|hoac) ' + P_ + NAME + ')|(?:' + P_ + NAME + ' va ' + P_ + NAME + ' khong (?:the|duoc) (?:cung|lam cung|chon cung|thuc hien cung))|(?:neu ' + V_ + '?\\s*' + P_ + NAME + '\\s*,?\\s*thi khong (?:duoc |the |nen )?' + V_ + '?\\s*' + P_ + NAME + ')(?![a-z0-9])', 'g');
+    while ((m = XOR.exec(t))) {
+      const g = m.slice(1).filter((x, i) => x !== undefined && !/^(du an|startup|phuong an|hang muc)$/.test(x));
+      const a = idx(g[0]), b = idx(g[1]);
+      if (a && b && a !== b) { logic.push({ type: 'max', set: a + ', ' + b, k: 1 }); spans.push([m.index, XOR.lastIndex]); got.push('không làm cùng lúc ' + items[a - 1].name + ' và ' + items[b - 1].name); }
+    }
+    const KMAX = new RegExp('(?:chon|lam|dau tu|thuc hien)\\s+(?:toi da|nhieu nhat|khong qua)\\s+(\\d+)\\s+' + PW).exec(t), KMIN = new RegExp('(?:chon|lam|dau tu|thuc hien)\\s+(?:it nhat|toi thieu)\\s+(\\d+)\\s+' + PW).exec(t);
+    if (KMAX) { logic.push({ type: 'max', set: '1-' + n, k: +KMAX[1] }); got.push('chọn tối đa ' + KMAX[1] + ' dự án'); }
+    if (KMIN) { logic.push({ type: 'min', set: '1-' + n, k: +KMIN[1] }); got.push('chọn ít nhất ' + KMIN[1] + ' dự án'); }
+    const MUST = new RegExp('(?:bat buoc|phai)\\s+' + V_ + '\\s+' + P_ + NAME + '(?![a-z0-9])', 'g');
+    while ((m = MUST.exec(t))) { const a = idx(m[2]); if (a && !spans.some(([x, y]) => m.index >= x && m.index < y)) { logic.push({ type: 'min', set: String(a), k: 1 }); got.push('bắt buộc làm ' + items[a - 1].name); } }
+    const withRes = R.filter(r => r.use.some(Boolean)), known = val.filter(v => v != null).length;
+    if (known < 2 && !withRes.length) return null;
+    got.unshift(n + ' dự án', ...withRes.filter(r => r.limit != null).map(r => r.label + ' tối đa ' + fmtv(r.limit)));
+    const complete = known === n && withRes.length > 0 && withRes.every(r => r.limit != null);
+    const data = { unit: curOf(curs), projects: items.map((x, i) => ({ name: x.name, value: val[i] == null ? '' : val[i] })), res: (withRes.length ? withRes : [{ label: 'Vốn', limit: null }]).map(r => ({ name: r.label, limit: r.limit == null ? '' : r.limit })),
+      use: items.map((x, i) => withRes.length ? withRes.map(r => r.use[i]) : [0]), logic };
+    return { kind: 'type', type: 'du-an', ranked: ['du-an'], close: false, data, got, known: complete ? ['grid', 'logic'] : [], complete, src: 'text' };
+  }
+
+  // Thử các cách đọc, lấy cách đọc đủ số liệu. partialOk: cho phép trả về bảng điền dở khi đề không phải vay, hưu trí, xếp ca
+  function readWords(raw, t, partialOk) {
+    const ship = readShip(raw, t);
+    if (ship && ship.complete) return ship;
+    const proj = readProjects(raw, t);
+    if (proj && proj.complete) return proj;
+    const items = itemNames(raw, t);
+    let mix = null, blend = null;
+    if (items.length) { const F = scan(raw, t, items); mix = readMix(raw, t, items, F); blend = readBlend(raw, t, items, F); }
+    const wantCost = /(re nhat|chi phi (thap|nho|it) nhat|(toi thieu|giam|tiet kiem)( hoa)? chi phi|it ton|tiet kiem nhat|re hon)/.test(t);
+    const wantProfit = /(?<![a-z])(loi nhuan|lai|loi)(?![a-z])/.test(t);
+    if (blend && blend.complete && (wantCost || (!wantProfit && !(mix && mix.complete)))) return blend;
+    if (mix && mix.complete) return mix;
+    if (!partialOk) return null;
+    return [ship, proj, mix].find(r => r && r.data) || null;
   }
 
   // Mô hình LP viết lẫn trong câu: "Tối đa 3x + 2y với x + y không quá 4, x + 3y <= 6"
@@ -795,6 +1339,8 @@
     const lp = extractLP(raw);
     if (lp) return lp;
     const scores = typeScores(t), ranked = scores.map(s => s[0]), top = ranked[0];
+    const w = readWords(raw, t, !['loan', 'retire', 'nhan-su'].includes(top));
+    if (w) return w;
     const base = { kind: 'type', ranked, close: scores.length > 1 && scores[1][1] === scores[0][1] };
     if (top === 'loan') return { ...base, ...readLoan(t, numbers(t)) };
     if (top === 'retire') return { ...base, ...readRetire(t, numbers(t)) };

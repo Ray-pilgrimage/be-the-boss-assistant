@@ -56,6 +56,12 @@ const pmt = (P, r, n, type = 0) => P * r / (1 - Math.pow(1 + r, -n)) / (type ? 1
   assert.ok(near(LP.solve(LP.build('tai-chinh', { ...pd('retire'), ...pd('pmt') })).obj, got.pmt));
   assert.ok(near(LP.solve(LP.build('tai-chinh', { ...pd('pmt'), ...pd('retire') })).obj, got.retire));
 
+  // Khoản vay bằng tiền đồng (số cỡ tỷ): trước đây bộ giải báo nhầm là vô nghiệm
+  for (const [P, y, n] of [[2e9, 9.6, 240], [5e8, 9, 60], [3e10, 12, 360]]) for (const t of [0, 1]) {
+    const s = LP.solve(LP.build('tai-chinh', { ...pd('pmt'), principal: P, rate: y, n, timing: t ? 'begin' : 'end' })), want = pmt(P, y / 1200, n, t);
+    assert.ok(s.status === 'optimal' && Math.abs(s.obj - want) < 1e-6 * want, `vay ${P} ${y}% ${n} tháng: ${s.status} ${s.obj} khác ${want}`);
+  }
+
   // Bộ đọc mô hình chữ và các trạng thái lỗi
   assert.strictEqual(LP.solve(LP.parse('max: 3x + 2y\nx + y <= 4\nx + 3y <= 6\nx <= 3')).obj, 11);
   assert.strictEqual(LP.solve(LP.parse('max: x + y\nc: x - y <= 1')).status, 'unbounded');

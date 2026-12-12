@@ -18,6 +18,7 @@
       <a class="tab" href="#tro-ly" data-tab="tro-ly">Trợ lý</a>
       <a class="tab" href="#cong-cu" data-tab="cong-cu">Công cụ</a>
     </nav>
+    <button type="button" class="btn btn--line btn--sm ai-btn" id="ai-btn" aria-haspopup="dialog">AI: tắt</button>
     <button type="button" class="btn btn--line btn--sm" id="new-chat" aria-label="Cuộc trò chuyện mới"><span class="wide-only">Cuộc trò chuyện mới</span><span class="narrow-only">Mới</span></button>
   </div>
 </header>
@@ -49,7 +50,7 @@
           <button type="button" class="goal" data-goal="capital"><i class="gi" aria-hidden="true"><svg class="ico" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 3v9l6.4 6.4"/></svg></i><b>Phân bổ vốn</b><span>Chọn dự án khi vốn có hạn</span></button>
           <button type="button" class="goal" data-goal="finance"><i class="gi" aria-hidden="true"><svg class="ico" viewBox="0 0 24 24"><path d="M3 10l9-6 9 6"/><path d="M5 10v8M9.5 10v8M14.5 10v8M19 10v8"/><path d="M3 21h18"/></svg></i><b>Vay và tiết kiệm</b><span>Trả góp mỗi tháng, quỹ nghỉ hưu</span></button>
         </div>
-        <p class="fine"><button type="button" class="link" data-goal="book">Xem ví dụ trong sách, chương 68 đến 71</button><span>Mọi phép tính chạy ngay trong trình duyệt, không gọi AI trả phí.</span></p>
+        <p class="fine"><button type="button" class="link" data-goal="book">Xem ví dụ trong sách, chương 68 đến 71</button><span>Mọi phép tính chạy ngay trong trình duyệt. Chế độ AI là tùy chọn.</span></p>
       </div>
     </div>
   </section>
@@ -118,6 +119,15 @@
   </section>
 </main>
 <div class="drop" id="drop" hidden><p>Thả file để trợ lý đọc</p></div>
+<dialog class="dlg" id="ai-dlg" aria-labelledby="ai-title">
+  <h2 id="ai-title">Chế độ AI</h2>
+  <p>Không có AI, trợ lý vẫn giải chính xác các dạng bài có sẵn. Bật AI để trợ lý đọc đề viết tự do, ảnh chụp và bản scan, tự lập mô hình, thử các kịch bản rồi viết lời khuyên. Mọi con số vẫn do bộ giải trên máy bạn tính.</p>
+  <p>AI dùng Claude Opus 5.5 của Anthropic, tính phí theo lượt dùng vào tài khoản API của bạn. Lấy key ở <a href="https://platform.claude.com/" target="_blank" rel="noopener">platform.claude.com</a>, mục API keys.</p>
+  <label class="field"><span>Anthropic API key</span><input class="cell" id="ai-key" type="password" autocomplete="off" spellcheck="false" placeholder="sk-ant-…"></label>
+  <p class="hint">Key chỉ lưu trong trình duyệt này và chỉ gửi thẳng tới api.anthropic.com. Đừng bật trên máy dùng chung.</p>
+  <p class="hint" id="ai-note" role="status"></p>
+  <div class="tools"><button type="button" class="btn" id="ai-save">Lưu và bật</button><button type="button" class="btn btn--line" id="ai-del">Tắt AI, xóa key</button><span class="grow"></span><button type="button" class="btn btn--line" id="ai-close">Đóng</button></div>
+</dialog>
 
 <script src="solver.js"></script>
 <script src="lp.js"></script>
@@ -597,8 +607,12 @@
     const { model, sol } = solveData(tab, data), n = RS.length;
     RS.push({ tab, data, meta: m, ctx: o.ctx, preset: o.preset, obj: sol.obj });
     const acts = `<div class="acts">${o.ctx ? `<button type="button" class="btn btn--line" data-act="r-edit" data-n="${n}">Sửa số và giải lại</button>` : ''}<button type="button" class="btn btn--line" data-act="r-open" data-n="${n}">${tab === 'mix' || tab === 'lp' ? 'Mở trong Mô hình LP' : o.preset ? 'Sửa trong Công cụ' : 'Mở trong Công cụ'}</button><button type="button" class="btn btn--line" data-act="r-new">Bài mới</button></div>`;
-    if (sol.status !== 'optimal') return say(`<div class="alert" role="alert"><b>${STATUS[sol.status]}</b><p>${esc(sol.msg)} ${sol.status === 'infeasible' ? 'Thường là do nhu cầu vượt quá khả năng đáp ứng, hoặc các điều kiện mâu thuẫn nhau.' : ''}</p></div>` + acts);
     const unit = unitOf(data, m), U = money(unit);
+    if (sol.status !== 'optimal') {
+      say(`<div class="alert" role="alert"><b>${STATUS[sol.status]}</b><p>${esc(sol.msg)} ${sol.status === 'infeasible' ? 'Thường là do nhu cầu vượt quá khả năng đáp ứng, hoặc các điều kiện mâu thuẫn nhau.' : ''}</p></div>` + acts);
+      if (!o.ai) aiReview(tab, model, sol, null, m, unit, o.prev);
+      return { sol, A: null };
+    }
     let A = null;
     try { A = LP.analyze(tab, data, model, sol, unit); } catch (e) { A = null; }
     const book = BOOK.get(LP.toText(model)), sense = model.sense;
@@ -610,8 +624,10 @@
       + modelBox(model, tab) + acts + '</div>';
     if (o.cw && CW[o.cw]) CW[o.cw].last = sol.obj;
     say(h);
+    if (!o.ai) aiReview(tab, model, sol, A, m, unit, o.prev);
+    return { sol, A };
   }
-  function runPreset(p) { showResult(p.tab, p.tab === 'tai-chinh' ? { ...LOANDEF, ...RETDEF, ...clone(p.data) } : clone(p.data), p, { preset: p }); }
+  function runPreset(p) { problem = ''; showResult(p.tab, p.tab === 'tai-chinh' ? { ...LOANDEF, ...RETDEF, ...clone(p.data) } : clone(p.data), p, { preset: p }); }
   function showLP(u) {
     conv = null;
     if (u.prose) say(`<p>Mình đọc câu của bạn thành mô hình sau. Nếu đọc sai, sửa ở bước Sửa số.</p><pre>${esc(u.text)}</pre>`);
@@ -657,7 +673,7 @@
       save(); R[tab] = null;
       if (location.hash === '#' + tab) route(); else location.hash = tab;
     },
-    'r-new': () => { me('Bài mới'); conv = null; askGoal('Bạn muốn giải bài nào tiếp theo?'); }
+    'r-new': () => { me('Bài mới'); conv = null; aiReset(); askGoal('Bạn muốn giải bài nào tiếp theo?'); }
   };
 
   /* các câu hỏi mở đầu theo mục tiêu kinh doanh */
@@ -669,7 +685,7 @@
   const GOALS = { cost: askCost, profit: askProfit, capital: () => start('du-an'), finance: askFinance, book: () => examples('') };
   function goal(g, btn) {
     if (location.hash && location.hash !== '#tro-ly') location.hash = 'tro-ly';
-    conv = null;
+    conv = null; aiReset();
     me((btn.querySelector('b') || btn).textContent);
     GOALS[g]();
   }
@@ -691,12 +707,19 @@
       return start(u.type, { data: u.data, known: u.known, got: u.got });
     }
     if (u.kind === 'goal') return GOALS[u.goal]();
-    say(`<p>Mình chưa nhận ra bài toán trong câu này. Mình đọc đề theo luật chứ không dùng AI, nên hãy nêu rõ mục tiêu và số liệu, ví dụ "vay 500 triệu, lãi 9% một năm, trả 5 năm" hoặc "tối đa 3x + 2y với x + y không quá 4".</p><p>Hoặc chọn một mục tiêu:</p>`, { choices: [ch('Giảm chi phí', askCost), ch('Tăng lợi nhuận', askProfit), ch('Phân bổ vốn đầu tư', () => start('du-an')), ch('Vay hoặc tiết kiệm', askFinance)] });
+    say(`<p>Mình chưa nhận ra bài toán trong câu này. Khi chưa bật AI, mình đọc đề theo luật, nên hãy nêu rõ mục tiêu và số liệu, ví dụ "vay 500 triệu, lãi 9% một năm, trả 5 năm" hoặc "tối đa 3x + 2y với x + y không quá 4". Bật chế độ AI thì mình đọc được đề viết tự do.</p><p>Hoặc chọn một mục tiêu:</p>`, { choices: [ch('Bật chế độ AI', openAI, true), ch('Giảm chi phí', askCost), ch('Tăng lợi nhuận', askProfit), ch('Phân bổ vốn đầu tư', () => start('du-an')), ch('Vay hoặc tiết kiệm', askFinance)] });
+  }
+  // Có AI: bài khớp sẵn một dạng có đủ số liệu thì vẫn giải theo luật; còn lại, và mọi câu hỏi tiếp theo sau khi AI đã vào cuộc, giao cho AI
+  const ruleFirst = u => (u.kind === 'lp' && !u.prose) || (u.kind === 'type' && u.known.length > 0);
+  function dispatch(u, text) {
+    problem = text;
+    if (aiOn() && (aiMsgs.length ? !(u.kind === 'lp' && !u.prose) : !ruleFirst(u))) return aiAsk(text);
+    route2(u, text);
   }
   const rich = u => u.kind === 'lp' || u.kind === 'lperr' || (u.kind === 'type' && u.known.length > 0);
   function handle(text) {
     const t = LP.fold(text).trim();
-    if (/^(huy|thoi|dung lai|bai moi|lam lai|bat dau lai|menu|reset)\b/.test(t)) { conv = null; return askGoal(); }
+    if (/^(huy|thoi|dung lai|bai moi|lam lai|bat dau lai|menu|reset)\b/.test(t)) { conv = null; aiReset(); return askGoal(); }
     if (conv && conv.wait) {
       const st = conv.wait;
       if (st.parse) {
@@ -710,9 +733,9 @@
     }
     if (/^(xin )?chao|^hello|^hi\b|^alo/.test(t) && t.length < 25) return askGoal('Chào bạn. Mình giúp giảm chi phí, tăng lợi nhuận, phân bổ vốn và lập kế hoạch vay, tiết kiệm. Mục tiêu của bạn là gì?');
     if (/(cam on|thank)/.test(t) && t.length < 30) return say('Rất vui được giúp. Gõ "bài mới" khi bạn muốn giải bài khác.');
-    if (/(giup|huong dan|lam duoc gi|help)/.test(t) && t.length < 40) return say(`<p>Bạn có thể chọn một mục tiêu để mình hỏi từng bước; mô tả bài toán bằng lời, ví dụ "vay 2 tỷ, lãi 0,8% một tháng, 20 năm" hoặc "tối thiểu 2x + 3y biết x + y ít nhất 10"; dán mô hình bắt đầu bằng max: hay min:; hoặc thả file Excel, CSV, Word, PDF có chữ.</p><p>Mình đọc đề theo luật, không dùng AI, nên đề càng rõ số liệu thì càng chính xác. Sau mỗi lời giải, mình so với cách làm tay, chỉ ra nút thắt và thử các kịch bản nếu… thì….</p>`);
-    if (/(vi du|bai mau|trong sach|chuong (68|69|70|71))/.test(t)) return examples(t);
-    route2(LP.understand(text), text);
+    if (/(giup|huong dan|lam duoc gi|help)/.test(t) && t.length < 40) return say(`<p>Bạn có thể chọn một mục tiêu để mình hỏi từng bước; mô tả bài toán bằng lời, ví dụ "vay 2 tỷ, lãi 0,8% một tháng, 20 năm" hoặc "tối thiểu 2x + 3y biết x + y ít nhất 10"; dán mô hình bắt đầu bằng max: hay min:; hoặc thả file Excel, CSV, Word, PDF có chữ.</p><p>${aiOn() ? 'Chế độ AI đang bật: bạn cứ viết đề tự nhiên, gửi ảnh chụp hay bản scan, hỏi tiếp "nếu… thì sao". AI lập mô hình, chạy bộ giải trên máy bạn để thử các kịch bản, rồi viết lời khuyên.' : 'Khi chưa bật AI, mình đọc đề theo luật, nên đề càng rõ số liệu thì càng chính xác. Bấm nút AI trên cùng để bật chế độ AI.'} Sau mỗi lời giải, mình so với cách làm tay, chỉ ra nút thắt và thử các kịch bản nếu… thì….</p>`);
+    if (/(vi du|bai mau|trong sach|chuong (68|69|70|71))/.test(t) && !aiMsgs.length) return examples(t);
+    dispatch(LP.understand(text), text);
   }
   function send(text) { text = text.trim(); if (!text) return; me(text); handle(text); }
 
@@ -745,7 +768,11 @@
       if (file.size > 25e6) throw 'File lớn quá 25 MB, mình chưa đọc được.';
       const b = new Uint8Array(await file.arrayBuffer()), kind = sniff(b);
       if (['xlsx', 'xlsm', 'docx', 'pdf'].includes(ext) && kind !== 'zip' && kind !== 'pdf' && kind !== 'ole') throw `File .${ext} này bị hỏng hoặc không phải file .${ext} thật, có thể đã bị đổi đuôi. Mở thử trên máy rồi lưu lại, hoặc gửi file khác.`;
-      if (kind === 'image') throw 'Đây là file ảnh hoặc video. Mình không nhận dạng chữ trong ảnh vì không dùng AI, nên hãy gõ đề bài vào ô chat, hoặc gửi file Excel, Word, PDF có chữ.';
+      if (kind === 'image') {
+        const type = imgType(b);
+        if (aiOn() && type) return aiAsk([await imgBlock(file, b, type), { type: 'text', text: 'Người dùng gửi ảnh này. Đọc đề bài hoặc số liệu trong ảnh rồi làm như với một đề bài.' }], 'AI đang đọc ảnh…');
+        throw aiOn() ? 'AI chỉ đọc được ảnh PNG, JPEG, GIF hoặc WebP. Chụp màn hình lại, hoặc gõ đề bài vào ô chat.' : 'Đây là file ảnh hoặc video. Khi chưa bật AI, mình không nhận dạng được chữ trong ảnh: bấm nút AI trên cùng để bật, hoặc gõ đề bài vào ô chat.';
+      }
       if (kind === 'ole') throw 'File Office đời cũ (.xls, .doc) hoặc file có mật khẩu thì mình chưa đọc được. Mở bằng Excel hoặc Word, bỏ mật khẩu nếu có, lưu lại dạng .xlsx, .docx hoặc .csv rồi gửi lại.';
       if (kind === 'bin') throw 'Chưa đọc được loại file này. Hãy gửi file Excel, CSV, Word, PDF hoặc văn bản.';
       if (kind === 'text') {
@@ -766,7 +793,10 @@
       const doc = await pdfjsLib.getDocument({ data: b }).promise.catch(e => { throw e && e.name === 'PasswordException' ? 'PDF này có mật khẩu. Mở bằng trình đọc PDF, nhập mật khẩu, lưu hoặc in ra một bản không mật khẩu rồi gửi lại.' : 'File PDF này bị hỏng, mình không mở được.'; });
       let text = '';
       for (let p = 1; p <= Math.min(doc.numPages, 40); p++) { const tc = await (await doc.getPage(p)).getTextContent(); text += tc.items.map(it => it.str + (it.hasEOL ? '\n' : ' ')).join('') + '\n'; }
-      if (text.replace(/\s/g, '').length < 40) throw 'PDF này không có lớp chữ, có thể là ảnh chụp hoặc bản scan. Mình không dùng AI nhận dạng ảnh nên chưa đọc được: hãy gõ lại đề bài, hoặc gửi file Excel.';
+      if (text.replace(/\s/g, '').length < 40) {
+        if (aiOn() && doc.numPages <= 100 && b.length <= 20e6) return aiAsk([{ type: 'document', source: { type: 'base64', media_type: 'application/pdf', data: b64(b) } }, { type: 'text', text: 'Người dùng gửi file PDF này (bản scan, không có lớp chữ). Đọc đề bài hoặc số liệu trong đó rồi làm như với một đề bài.' }], 'AI đang đọc bản scan…');
+        throw aiOn() ? 'PDF scan này quá dài (trên 100 trang hoặc 20 MB). Hãy gửi riêng những trang có đề bài.' : 'PDF này không có lớp chữ, có thể là ảnh chụp hoặc bản scan. Khi chưa bật AI, mình chưa đọc được: bấm nút AI trên cùng để bật, gõ lại đề bài, hoặc gửi file Excel.';
+      }
       return gotText(text.normalize('NFC'), doc.numPages);
     } catch (e) {
       if (typeof e !== 'string') console.error(e);
@@ -783,15 +813,16 @@
   }
   function gotText(text, pages) {
     const u = LP.understand(text);
-    if (u.kind === 'lp' || u.kind === 'lperr') return route2(u, text);
+    if (u.kind === 'lp' || u.kind === 'lperr') return dispatch(u, text);
     const lines = text.split(/\r?\n/).filter(l => l.trim());
     if (lines.length >= 3 && lines.slice(0, 5).every(l => /[\t;,]/.test(l)) && !pages) return gotTables([{ name: '', rows: LP.parseCSV(text) }]);
+    if (aiOn() && !ruleFirst(u)) { problem = text; return aiAsk('Nội dung file người dùng gửi' + (pages ? ` (PDF ${pages} trang)` : '') + ':\n\n' + text, 'AI đang đọc file…'); }
     if (text.length > 4000) {
       const names = (u.ranked || []).slice(0, 3);
       return say(`File dài${pages ? ' ' + pages + ' trang' : ''}, thường có nhiều bài trong đó, nên mình không tự chọn số liệu.${names.length ? ' Nội dung nói nhiều về: ' + esc(names.map(k => NAME[k]).join(', ')) + '.' : ''} Hãy dán đoạn đề bài cụ thể vào ô chat, hoặc chọn dạng bài để mình hỏi từng bước.`,
         { choices: [...new Set([...names, 'nhan-su', 'van-tai', 'du-an', 'mix', 'loan', 'retire'])].slice(0, 6).map((k, i) => ch(LABEL[k], () => start(k), i === 0 && names.length > 0)) });
     }
-    route2(u, text);
+    dispatch(u, text);
   }
   const TABLE_TYPES = ['van-tai', 'du-an', 'mix', 'nhan-su', 'loan'];
   function gotTables(sheets) {
@@ -804,7 +835,8 @@
     const w = R[0] ? R[0].length : 0;
     const preview = `<div class="scroll"><table class="peek"><tbody>${R.slice(0, 6).map(r => `<tr>${r.slice(0, 7).map(c => `<td>${esc(c)}</td>`).join('')}${w > 7 ? '<td class="muted">…</td>' : ''}</tr>`).join('')}</tbody></table></div>${R.length > 6 ? `<p class="hint">và ${R.length - 6} dòng nữa</p>` : ''}`;
     say(`<p>Mình đọc được bảng ${R.length} dòng, ${w} cột${s.name ? ' ở trang ' + esc(s.name) : ''}. ${guess ? 'Có vẻ đây là bài ' + NAME[guess] + '.' : 'Đây là bài gì?'}</p>${preview}${R.length * w > 4000 ? '<p class="hint">Bảng lớn: lúc giải, trang có thể đứng vài chục giây.</p>' : ''}`,
-      { choices: order.map((k, i) => ch(LABEL[k] + (i === 0 && guess ? ' (mình đoán vậy)' : ''), () => fromTable(k, s.rows), i === 0 && !!guess)) });
+      { choices: [...(aiOn() ? [ch('Để AI đọc bảng và lập mô hình', () => aiAsk('Bảng người dùng gửi' + (s.name ? ` (trang ${s.name})` : '') + ', các cột ngăn bằng tab:\n\n' + R.map(r => r.join('\t')).join('\n'), 'AI đang đọc bảng…'), !guess)] : []),
+        ...order.map((k, i) => ch(LABEL[k] + (i === 0 && guess ? ' (mình đoán vậy)' : ''), () => fromTable(k, s.rows), i === 0 && !!guess))] });
   }
   function fromTable(type, rows) {
     let d;
@@ -813,6 +845,165 @@
     start(type, { data: d, src: 'file' });
   }
 
+  /* ---------- chế độ AI (tùy chọn): Claude lập mô hình và viết lời khuyên, bộ giải trên máy tính mọi con số ---------- */
+  const AIKEY = 'lp-ai-key', AIMODEL = 'claude-opus-5-5', MAXTURNS = 12;
+  let aiKey = '', sdk = null, aiMsgs = [], aiBusy = null, problem = '';
+  try { aiKey = localStorage.getItem(AIKEY) || ''; } catch (e) { /* trình duyệt chặn lưu */ }
+  const aiOn = () => !!aiKey;
+  const aiClient = async key => { sdk = sdk || (await import('./lib/anthropic-sdk.min.js')).default; return new sdk({ apiKey: key || aiKey, dangerouslyAllowBrowser: true }); };
+  const b64 = b => { let s = ''; for (let i = 0; i < b.length; i += 0x8000) s += String.fromCharCode.apply(null, b.subarray(i, i + 0x8000)); return btoa(s); };
+  const imgType = b => b[0] === 0x89 ? 'image/png' : b[0] === 0xFF ? 'image/jpeg' : b[0] === 0x47 ? 'image/gif' : b[0] === 0x52 && b[8] === 0x57 ? 'image/webp' : null;
+  // API nhận ảnh tối đa 5 MB và tự thu nhỏ ảnh cạnh dài hơn 1568px, nên thu nhỏ trước cho nhẹ (ảnh điện thoại thường 4 đến 8 MB)
+  async function imgBlock(file, b, type) {
+    const bm = await createImageBitmap(file), k = Math.min(1, 1568 / Math.max(bm.width, bm.height));
+    if (k === 1 && b.length <= 3.5e6) return { type: 'image', source: { type: 'base64', media_type: type, data: b64(b) } };
+    const cv = document.createElement('canvas'), g = cv.getContext('2d');
+    cv.width = Math.round(bm.width * k); cv.height = Math.round(bm.height * k);
+    g.fillStyle = '#fff'; g.fillRect(0, 0, cv.width, cv.height); g.drawImage(bm, 0, 0, cv.width, cv.height);
+    return { type: 'image', source: { type: 'base64', media_type: 'image/jpeg', data: cv.toDataURL('image/jpeg', 0.9).split(',')[1] } };
+  }
+  const r10 = v => +(+v).toPrecision(10);
+  const aiReset = () => { if (aiBusy) aiBusy.abort(); aiMsgs = []; problem = ''; };
+
+  const AI_SYSTEM = `You are the analyst inside "Trợ lý tối ưu", a Vietnamese web app that helps business owners decide with linear and integer programming. An exact solver runs in the user's browser and you reach it only through tools. Never compute an optimum in your head: every number you state about a plan, a total or a scenario must come from a tool result.
+
+Model syntax (both tools):
+- First line: "max:" or "min:" then a linear expression, e.g. max: 50 so_ban + 30 so_ghe
+- Then one constraint per line, optionally named: gio_may: 2 so_ban + 1 so_ghe <= 120. Operators: <=, >=, =. Constants may sit on either side. No parentheses, no products or divisions of variables. Write numbers as plain decimals (1500000, 0.25).
+- Every variable is >= 0 unless declared "free x". Integers: "int x, y". Binary 0/1: "bin z". Comments start with //.
+- Names: letters (Vietnamese letters allowed), digits and _, starting with a letter. Use meaningful names (so_ban, xe_HN_DN, chon_du_an_A), not x1, x2.
+
+Tools:
+- giai_mo_hinh solves a model and returns the status, objective value, non-zero variables and every constraint with its left side, right side, slack and whether it binds. Use it to check a formulation and to try what-if variants.
+- trinh_bay_ket_qua shows a model to the user as a result card (plan, binding constraints, slack, automatic what-ifs) and returns that analysis to you.
+
+When the user brings a problem (text, a table, a photo or a document):
+1. If it is an optimisation problem that fits LP or MILP, formulate it with the numbers given. Fill small gaps with a stated assumption; if a number the answer depends on is missing, ask one short question instead of guessing. If it is not such a problem, say so briefly and give practical guidance. Loans, mortgages and retirement savings have their own calculators in the app: for a new problem of that kind, ask the user to click "Bài mới" and type it again.
+2. Solve with giai_mo_hinh, fix errors, and sanity-check the plan against the statement (units, totals, common sense). If it is infeasible or unbounded, find which conditions cause it.
+3. Call trinh_bay_ket_qua once with the final model.
+4. Run the few what-ifs that matter for the decision: what one more unit of each binding resource is worth, how far a key price or cost can move before the plan changes, and one realistic risk. About six runs at most.
+5. Write the advice.
+
+When the app has already solved a problem and asks you to review it: if a problem statement is included, check that the model matches it; if the model misses or misreads something, say so and call trinh_bay_ket_qua with the corrected model. Then do steps 4 and 5. For follow-up questions, reuse the latest model and answer with new solver runs.
+
+Advice: Vietnamese, for a busy owner, in plain words (explain a term like "ràng buộc chặt" in a few words when you use it). Start with the decision and its value in one or two sentences. Then two to four short points: what drives the result and what one more unit is worth, sensitivity and risks, any assumption or data to double-check. End with one concrete next step. Plain text only: blank lines between paragraphs, bullet lines starting with "- ", no headings, tables, bold or LaTeX. At most 250 words. Use Vietnamese number format (1.234.567,5) and round sensibly. Do not list the plan line by line; the card shows it.`;
+
+  const modelProp = { type: 'string', description: 'The whole model in the syntax above.' };
+  const AI_TOOLS = [
+    { name: 'giai_mo_hinh', description: 'Solve a linear or integer programming model with the exact solver in the user\'s browser. Returns status (optimal, infeasible, unbounded, error), objective, non-zero variable values, and each constraint with lhs, op, rhs, slack and binding. A syntax error comes back as an error naming the line.', input_schema: { type: 'object', properties: { model: modelProp }, required: ['model'], additionalProperties: false }, eager_input_streaming: true },
+    { name: 'trinh_bay_ket_qua', description: 'Show the final model to the user as a result card: the app solves it, displays the plan, binding constraints, slack and automatic what-ifs, and returns that analysis. Call once per problem, after checking the model with giai_mo_hinh.', input_schema: { type: 'object', properties: { model: modelProp, objective_name: { type: 'string', description: 'Vietnamese label for the objective value, e.g. "Tổng lợi nhuận mỗi tuần".' }, unit: { type: 'string', description: 'Unit of the objective value, e.g. "triệu đồng", "$", "giờ", or empty.' } }, required: ['model', 'objective_name', 'unit'], additionalProperties: false }, eager_input_streaming: true }
+  ];
+  function toolSolve(text) {
+    const m = LP.parse(String(text).normalize('NFC')), s = LP.solve(m);
+    if (s.status !== 'optimal') return { status: s.status, message: s.msg };
+    return { status: 'optimal', objective: r10(s.obj), values: Object.fromEntries(Object.entries(s.x).filter(e => e[1]).map(([k, v]) => [k, r10(v)])),
+      constraints: s.rows.map(r => ({ name: r.name, lhs: r10(r.lhs), op: r.op, rhs: r10(r.rhs), slack: r10(Math.abs(r.rhs - r.lhs)), binding: Math.abs(r.rhs - r.lhs) <= 1e-6 * (1 + Math.abs(r.rhs)) })) };
+  }
+  const brief = A => A && { plan: A.plan, metrics: A.metrics, baseline: A.baseline, binding: A.tight, slack: A.slack, what_if: A.scen.map(s => ({ if: s.label, result: s.obj != null ? r10(s.obj) : s.status, change: s.delta != null ? r10(s.delta) : null, note: s.note })), notes: A.recs };
+  function runTool(b) {
+    const inp = b.input || {};
+    if (typeof inp.model !== 'string' || !inp.model.trim()) return { is_error: true, content: 'Missing or truncated "model" string.' };
+    try {
+      if (b.name === 'giai_mo_hinh') return { content: JSON.stringify(toolSolve(inp.model)) };
+      if (b.name === 'trinh_bay_ket_qua') {
+        const text = inp.model.normalize('NFC'); LP.parse(text);
+        const r = showResult('lp', { text }, { objName: String(inp.objective_name || 'Giá trị mục tiêu'), unit: String(inp.unit || '') }, { ctx: { type: 'lp', c: { text } }, ai: true });
+        return { content: JSON.stringify({ shown: true, status: r.sol.status, objective: r.sol.obj != null ? r10(r.sol.obj) : null, message: r.sol.msg, analysis: brief(r.A) }) };
+      }
+      return { is_error: true, content: 'Unknown tool ' + b.name };
+    } catch (e) { return { is_error: true, content: errText(e) }; }
+  }
+
+  // Lời khuyên là văn bản thường: đoạn cách nhau một dòng trống, gạch đầu dòng bằng "- "
+  const aiHTML = t => '<p class="ai-tag">Nhận xét của AI</p>' + esc(t.trim()).replace(/^#+\s*/gm, '').replace(/\*\*(.+?)\*\*/g, '<b>$1</b>').split(/\n\s*\n/).map(par => {
+    let h = '', p = [], ul = [];
+    const flush = () => { if (p.length) h += `<p>${p.join('<br>')}</p>`; if (ul.length) h += `<ul class="plan">${ul.map(l => `<li>${l}</li>`).join('')}</ul>`; p = []; ul = []; };
+    for (const l of par.split('\n')) { const bl = l.match(/^\s*[-•*]\s+(.*)/); if (bl) { if (p.length) flush(); ul.push(bl[1]); } else { if (ul.length) flush(); p.push(l); } }
+    flush(); return h;
+  }).join('');
+  const aiErr = e => !sdk ? 'Không tải được thư viện AI. Kiểm tra mạng rồi thử lại.'
+    : e instanceof sdk.AuthenticationError ? 'API key không đúng hoặc đã bị thu hồi.'
+    : e instanceof sdk.PermissionDeniedError ? 'Key này chưa được dùng Claude Opus 5.5. Kiểm tra quyền của key trên platform.claude.com.'
+    : e instanceof sdk.RateLimitError ? 'Tài khoản API đang bị giới hạn số lượt gọi. Đợi một lát rồi thử lại.'
+    : e instanceof sdk.APIConnectionError ? 'Không kết nối được tới Anthropic. Kiểm tra mạng rồi thử lại.'
+    : e instanceof sdk.APIError ? `Anthropic báo lỗi${e.status ? ' ' + e.status : ''}: ${e.apiMessage || e.message}`
+    : 'AI gặp lỗi: ' + errText(e);
+
+  // Vòng làm việc: Claude gọi công cụ, trang chạy bộ giải rồi trả kết quả, đến khi Claude viết xong lời khuyên
+  async function aiAsk(content, status) {
+    if (aiBusy) return say('AI đang làm dở việc trước. Đợi xong, hoặc bấm Cuộc trò chuyện mới để dừng.');
+    const ctrl = aiBusy = new AbortController();
+    aiMsgs.push({ role: 'user', content });
+    const wait = say(status || 'AI đang đọc đề…'), line = wait.querySelector('p');
+    wait.classList.add('busy');
+    const ping = s => { line.textContent = s; log.append(wait); show(wait); };
+    let out = null, runs = 0, retry = 0;
+    try {
+      const c = await aiClient();
+      for (let turn = 0; turn < MAXTURNS; turn++) {
+        let text = '', msg;
+        const stream = c.beta.messages.stream({ model: AIMODEL, max_tokens: 64000, betas: ['server-side-fallback-2026-07-01'], fallbacks: 'default', cache_control: { type: 'ephemeral' }, output_config: { effort: 'high' }, system: AI_SYSTEM, tools: AI_TOOLS, messages: aiMsgs }, { signal: ctrl.signal });
+        stream.on('text', d => { text += d; if (!out) { wait.remove(); out = say(''); out.classList.add('ai'); } out.innerHTML = aiHTML(text); });
+        try { msg = await stream.finalMessage(); retry = 0; }
+        catch (e) {
+          // Mất kết nối giữa chừng hoặc đầu vào công cụ hỏng: gửi lại lượt này, tối đa 2 lần
+          if (e instanceof sdk.APIError || ctrl.signal.aborted || retry++ >= 2) throw e;
+          if (out) { out.remove(); out = null; }
+          ping('Mất kết nối, AI đang thử lại…'); turn--; continue;
+        }
+        aiMsgs.push({ role: 'assistant', content: msg.content });
+        if (msg.stop_reason === 'refusal') { aiMsgs = []; say('AI từ chối xử lý yêu cầu này. Thử diễn đạt lại đề bài.'); break; }
+        const calls = msg.content.filter(b => b.type === 'tool_use');
+        if (!calls.length) break;
+        if (msg.stop_reason === 'max_tokens') throw new Error('câu trả lời bị cắt giữa chừng.');
+        out = null;
+        const results = calls.map(b => {
+          ping(b.name === 'trinh_bay_ket_qua' ? 'AI đang trình bày kết quả…' : ++runs === 1 ? 'AI đang chạy bộ giải…' : `AI đang thử kịch bản (lần chạy thứ ${runs})…`);
+          return { type: 'tool_result', tool_use_id: b.id, ...runTool(b) };
+        });
+        if (turn === MAXTURNS - 2) results.push({ type: 'text', text: 'Tool budget used up: write the final advice now, without more tool calls.' });
+        aiMsgs.push({ role: 'user', content: results });
+        ping('AI đang phân tích kết quả…');
+      }
+    } catch (e) {
+      aiMsgs = [];
+      if (!ctrl.signal.aborted) { console.error(e); say(`<div class="alert" role="alert"><b>Chế độ AI chưa chạy được</b><p>${esc(aiErr(e))}</p></div>`, { choices: sdk && e instanceof sdk.AuthenticationError ? [ch('Nhập lại API key', openAI, true)] : [] }); }
+    } finally { wait.remove(); if (aiBusy === ctrl) aiBusy = null; }
+  }
+
+  // Sau mỗi lời giải theo luật: gửi mô hình, kết quả và phân tích để AI xem lại và khuyên
+  function aiReview(tab, model, sol, A, m, unit, prev) {
+    if (!aiOn() || aiBusy) return;
+    const txt = model ? LP.toText(model) : '', nv = model ? new Set([...Object.keys(model.obj), ...model.cons.flatMap(c => Object.keys(c.coefs))]).size : 0;
+    aiAsk([
+      'The app has just solved a problem with its built-in tool "' + (TOOLS[tab] || tab) + '" and shown the result card to the user. Review it and write the advice.',
+      problem ? 'Problem statement from the user:\n' + problem : 'The user entered the numbers in a form; there is no written statement.',
+      !model ? '' : txt.length <= 20000 ? 'Model the app solved (same syntax as the tools; comments name the variables and constraints):\n' + txt : `The model is large (${nv} variables, ${model.cons.length} constraints), so it is not included: rely on the result and analysis below and do not call giai_mo_hinh for it.`,
+      'Result: ' + JSON.stringify({ objective_name: m.objName, unit, status: sol.status, objective: sol.obj != null ? r10(sol.obj) : null, message: sol.msg, previous_objective: prev != null && isFinite(prev) ? r10(prev) : undefined }),
+      A ? 'The app\'s automatic analysis: ' + JSON.stringify(brief(A)) : ''
+    ].filter(Boolean).join('\n\n'), 'AI đang xem kết quả…');
+  }
+
+  /* hộp thoại bật, tắt AI */
+  const dlg = $('#ai-dlg'), keyIn = $('#ai-key'), note = s => { $('#ai-note').textContent = s; };
+  const aiLabel = () => { const b = $('#ai-btn'); b.textContent = aiOn() ? 'AI: bật' : 'AI: tắt'; b.classList.toggle('on', aiOn()); };
+  function openAI() { keyIn.value = ''; keyIn.placeholder = aiOn() ? 'Đang dùng key …' + aiKey.slice(-4) : 'sk-ant-…'; note(''); $('#ai-del').disabled = !aiOn(); dlg.showModal(); }
+  $('#ai-btn').addEventListener('click', openAI);
+  $('#ai-close').addEventListener('click', () => dlg.close());
+  keyIn.addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); $('#ai-save').click(); } });
+  $('#ai-save').addEventListener('click', async () => {
+    const k = keyIn.value.trim();
+    if (!/^sk-ant-\S+$/.test(k)) return note('Dán API key của Anthropic vào ô trên. Key bắt đầu bằng sk-ant-.');
+    note('Đang kiểm tra key…');
+    // Hỏi thông tin mô hình để kiểm tra key: không tốn phí
+    try { await (await aiClient(k)).models.retrieve(AIMODEL); } catch (e) { return note(aiErr(e)); }
+    aiKey = k; try { localStorage.setItem(AIKEY, k); } catch (e) { /* chỉ dùng trong phiên này */ }
+    aiLabel(); dlg.close();
+    say('Đã bật chế độ AI. Bạn cứ viết đề bài tự nhiên, gửi ảnh chụp hay bản scan, hoặc hỏi tiếp "nếu… thì sao". Sau mỗi lời giải, AI sẽ thử thêm kịch bản và viết lời khuyên.');
+  });
+  $('#ai-del').addEventListener('click', () => { aiKey = ''; try { localStorage.removeItem(AIKEY); } catch (e) { /* bỏ qua */ } aiReset(); aiLabel(); dlg.close(); say('Đã tắt chế độ AI và xóa key khỏi trình duyệt này.'); });
+  aiLabel();
+
   /* khung soạn tin, nút đính kèm, kéo thả file */
   $('#composer').addEventListener('submit', e => { e.preventDefault(); const v = ask.value; ask.value = ''; ask.style.height = ''; send(v); });
   ask.addEventListener('keydown', e => { if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) { e.preventDefault(); $('#composer').requestSubmit(); } });
@@ -820,7 +1011,7 @@
   $('#attach').addEventListener('click', () => $('#file').click());
   $('#file').addEventListener('change', () => { const fs = [...$('#file').files]; $('#file').value = ''; readFiles(fs); });
   addEventListener('paste', e => { const fs = e.clipboardData && e.clipboardData.files; if (!fs || !fs.length) return; e.preventDefault(); if (location.hash && location.hash !== '#tro-ly') location.hash = 'tro-ly'; readFiles(fs); });
-  $('#new-chat').addEventListener('click', () => { log.innerHTML = ''; conv = null; setEmpty(); ask.focus(); });
+  $('#new-chat').addEventListener('click', () => { aiReset(); log.innerHTML = ''; conv = null; setEmpty(); ask.focus(); });
   let drag = 0;
   const hasFiles = e => [...((e.dataTransfer && e.dataTransfer.types) || [])].includes('Files');
   addEventListener('dragenter', e => { if (!hasFiles(e)) return; drag++; $('#drop').hidden = false; });

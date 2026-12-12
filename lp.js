@@ -59,8 +59,10 @@
     vars.forEach(v => { variables[id.get(v)] = { '§obj': m.obj[v] || 0 }; });
     m.cons.forEach((c, k) => {
       const key = '§c' + k;
-      constraints[key] = c.op === '<=' ? { max: c.rhs } : c.op === '>=' ? { min: c.rhs } : { equal: c.rhs };
-      for (const [v, a] of Object.entries(c.coefs)) if (a) variables[id.get(v)][key] = (variables[id.get(v)][key] || 0) + a;
+      // Chia ràng buộc cho hệ số lớn nhất: bộ giải so sai số tuyệt đối, nên số tiền cỡ tỷ đồng làm nó báo nhầm là vô nghiệm
+      const sc = Math.max(0, ...Object.values(c.coefs).map(Math.abs)) || 1;
+      constraints[key] = c.op === '<=' ? { max: c.rhs / sc } : c.op === '>=' ? { min: c.rhs / sc } : { equal: c.rhs / sc };
+      for (const [v, a] of Object.entries(c.coefs)) if (a) variables[id.get(v)][key] = (variables[id.get(v)][key] || 0) + a / sc;
     });
     m.int.forEach(v => { ints[id.get(v)] = 1; });
     m.bin.forEach(v => { binaries[id.get(v)] = 1; });

@@ -30,15 +30,15 @@
       <div class="hello">
         <p class="eyebrow">Miễn phí · Không cần cài đặt</p>
         <h1>Hôm nay bạn muốn <span class="hl">tối ưu</span> điều gì?</h1>
-        <p>Chọn một mục tiêu, mô tả bài toán bằng lời, hoặc thả file Excel, CSV, PDF vào đây.</p>
+        <p>Chọn một mục tiêu, mô tả bài toán bằng lời, hoặc thả file Excel, CSV, Word, PDF vào đây.</p>
       </div>
       <div class="log" id="log" aria-live="polite"></div>
     </div>
     <div class="dock">
       <div class="col">
         <form class="composer" id="composer">
-          <input type="file" id="file" accept=".csv,.tsv,.txt,.lp,.md,.xlsx,.xlsm,.xls,.pdf" hidden>
-          <button type="button" class="ibtn" id="attach" aria-label="Đính kèm file Excel, CSV hoặc PDF" title="Đính kèm file"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20.5 11.6l-8.3 8.3a5 5 0 0 1-7.1-7.1l8.3-8.3a3.3 3.3 0 0 1 4.7 4.7l-8.3 8.3a1.7 1.7 0 0 1-2.4-2.4l7.6-7.6"/></svg></button>
+          <input type="file" id="file" accept=".csv,.tsv,.txt,.lp,.md,.xlsx,.xlsm,.xls,.docx,.pdf" multiple hidden>
+          <button type="button" class="ibtn" id="attach" aria-label="Đính kèm file Excel, CSV, Word hoặc PDF" title="Đính kèm file"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20.5 11.6l-8.3 8.3a5 5 0 0 1-7.1-7.1l8.3-8.3a3.3 3.3 0 0 1 4.7 4.7l-8.3 8.3a1.7 1.7 0 0 1-2.4-2.4l7.6-7.6"/></svg></button>
           <label class="visually-hidden" for="ask">Tin nhắn cho trợ lý</label>
           <textarea id="ask" rows="1" placeholder="Mô tả bài toán, ví dụ: vay 500 triệu, lãi 9%"></textarea>
           <button type="submit" class="send" aria-label="Gửi"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 19V5M5.5 11.5L12 5l6.5 6.5"/></svg></button>
@@ -710,41 +710,76 @@
     }
     if (/^(xin )?chao|^hello|^hi\b|^alo/.test(t) && t.length < 25) return askGoal('Chào bạn. Mình giúp giảm chi phí, tăng lợi nhuận, phân bổ vốn và lập kế hoạch vay, tiết kiệm. Mục tiêu của bạn là gì?');
     if (/(cam on|thank)/.test(t) && t.length < 30) return say('Rất vui được giúp. Gõ "bài mới" khi bạn muốn giải bài khác.');
-    if (/(giup|huong dan|lam duoc gi|help)/.test(t) && t.length < 40) return say(`<p>Bạn có thể chọn một mục tiêu để mình hỏi từng bước; mô tả bài toán bằng lời, ví dụ "vay 2 tỷ, lãi 0,8% một tháng, 20 năm" hoặc "tối thiểu 2x + 3y biết x + y ít nhất 10"; dán mô hình bắt đầu bằng max: hay min:; hoặc thả file Excel, CSV, PDF có chữ.</p><p>Mình đọc đề theo luật, không dùng AI, nên đề càng rõ số liệu thì càng chính xác. Sau mỗi lời giải, mình so với cách làm tay, chỉ ra nút thắt và thử các kịch bản nếu… thì….</p>`);
+    if (/(giup|huong dan|lam duoc gi|help)/.test(t) && t.length < 40) return say(`<p>Bạn có thể chọn một mục tiêu để mình hỏi từng bước; mô tả bài toán bằng lời, ví dụ "vay 2 tỷ, lãi 0,8% một tháng, 20 năm" hoặc "tối thiểu 2x + 3y biết x + y ít nhất 10"; dán mô hình bắt đầu bằng max: hay min:; hoặc thả file Excel, CSV, Word, PDF có chữ.</p><p>Mình đọc đề theo luật, không dùng AI, nên đề càng rõ số liệu thì càng chính xác. Sau mỗi lời giải, mình so với cách làm tay, chỉ ra nút thắt và thử các kịch bản nếu… thì….</p>`);
     if (/(vi du|bai mau|trong sach|chuong (68|69|70|71))/.test(t)) return examples(t);
     route2(LP.understand(text), text);
   }
   function send(text) { text = text.trim(); if (!text) return; me(text); handle(text); }
 
-  /* đọc file: Excel, CSV, văn bản, PDF có lớp chữ */
+  /* đọc file: Excel, CSV, Word, văn bản, PDF có lớp chữ. Nhận loại file theo nội dung, vì đuôi file có thể sai */
   const libs = {};
-  const lib = (src, name) => window[name] ? Promise.resolve() : (libs[src] = libs[src] || new Promise((ok, no) => { const s = document.createElement('script'); s.src = src; s.onload = ok; s.onerror = () => no(new Error('Không tải được thư viện đọc file.')); document.head.append(s); }));
-  async function readFile(file) {
+  const lib = (src, name) => window[name] ? Promise.resolve() : (libs[src] = libs[src] || new Promise((ok, no) => { const s = document.createElement('script'); s.src = src; s.onload = ok; s.onerror = () => { delete libs[src]; s.remove(); no('Không tải được thư viện đọc file. Kiểm tra mạng rồi thử lại.'); }; document.head.append(s); }));
+  const sniff = b => {
+    const at = (...x) => x.every((v, i) => b[i] === v);
+    if (at(0x25, 0x50, 0x44, 0x46)) return 'pdf';
+    if (at(0x50, 0x4B, 0x03, 0x04)) return 'zip';
+    if (at(0xD0, 0xCF, 0x11, 0xE0)) return 'ole';
+    if (at(0x89, 0x50, 0x4E, 0x47) || at(0xFF, 0xD8, 0xFF) || at(0x47, 0x49, 0x46, 0x38) || (at(0x52, 0x49, 0x46, 0x46) && b[8] === 0x57) || (b[4] === 0x66 && b[5] === 0x74 && b[6] === 0x79 && b[7] === 0x70)) return 'image';
+    if (at(0xFF, 0xFE) || at(0xFE, 0xFF)) return 'text';
+    return b.subarray(0, 4096).includes(0) ? 'bin' : 'text';
+  };
+  // Excel trên Windows tiếng Việt lưu CSV bằng bảng mã 1258 chứ không phải UTF-8
+  const decode = b => {
+    const enc = b[0] === 0xFF && b[1] === 0xFE ? 'utf-16le' : b[0] === 0xFE && b[1] === 0xFF ? 'utf-16be' : 'utf-8';
+    try { return new TextDecoder(enc, { fatal: true }).decode(b).normalize('NFC'); } catch (e) { return new TextDecoder('windows-1258').decode(b).normalize('NFC'); }
+  };
+  const docxText = xml => xml.replace(/<\/w:p>\s*<\/w:tc>/g, '\t').replace(/<\/w:tr>/g, '\n').replace(/<\/w:p>|<w:br\b[^>]*\/>/g, '\n').replace(/<w:tab\/>/g, '\t').replace(/<[^>]+>/g, '')
+    .replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&apos;/g, "'").replace(/&amp;/g, '&');
+  const BROKEN = 'Mình không đọc được file này, có thể file bị hỏng hoặc có định dạng lạ. Mở thử trên máy rồi lưu lại, hoặc gửi file khác.';
+  async function readFile(file, quiet) {
     if (!file) return;
-    me('Đã gửi file ' + file.name);
-    const ext = (file.name.split('.').pop() || '').toLowerCase(), wait = say('Đang đọc file…');
+    if (!quiet) me('Đã gửi file ' + file.name);
+    const ext = file.name.includes('.') ? file.name.split('.').pop().toLowerCase() : '', wait = say('Đang đọc file…');
     try {
+      if (!file.size) throw 'File trống, không có gì để đọc.';
       if (file.size > 25e6) throw 'File lớn quá 25 MB, mình chưa đọc được.';
-      if (ext === 'csv' || ext === 'tsv') return gotTables([{ name: '', rows: LP.parseCSV(await file.text()) }]);
-      if (['txt', 'lp', 'md'].includes(ext)) return gotText(await file.text());
-      if (ext === 'xls') throw 'File .xls đời cũ chưa đọc được. Mở bằng Excel rồi lưu lại dạng .xlsx hoặc .csv.';
-      if (ext === 'xlsx' || ext === 'xlsm') {
+      const b = new Uint8Array(await file.arrayBuffer()), kind = sniff(b);
+      if (['xlsx', 'xlsm', 'docx', 'pdf'].includes(ext) && kind !== 'zip' && kind !== 'pdf' && kind !== 'ole') throw `File .${ext} này bị hỏng hoặc không phải file .${ext} thật, có thể đã bị đổi đuôi. Mở thử trên máy rồi lưu lại, hoặc gửi file khác.`;
+      if (kind === 'image') throw 'Đây là file ảnh hoặc video. Mình không nhận dạng chữ trong ảnh vì không dùng AI, nên hãy gõ đề bài vào ô chat, hoặc gửi file Excel, Word, PDF có chữ.';
+      if (kind === 'ole') throw 'File Office đời cũ (.xls, .doc) hoặc file có mật khẩu thì mình chưa đọc được. Mở bằng Excel hoặc Word, bỏ mật khẩu nếu có, lưu lại dạng .xlsx, .docx hoặc .csv rồi gửi lại.';
+      if (kind === 'bin') throw 'Chưa đọc được loại file này. Hãy gửi file Excel, CSV, Word, PDF hoặc văn bản.';
+      if (kind === 'text') {
+        const text = decode(b);
+        if (!text.trim()) throw 'File trống, không có gì để đọc.';
+        return ext === 'csv' || ext === 'tsv' ? gotTables([{ name: '', rows: LP.parseCSV(text) }]) : gotText(text);
+      }
+      if (kind === 'zip') {
         await lib('lib/xlsx.mini.min.js', 'XLSX');
-        const wb = XLSX.read(await file.arrayBuffer(), { type: 'array' });
-        return gotTables(wb.SheetNames.map(name => ({ name, rows: XLSX.utils.sheet_to_json(wb.Sheets[name], { header: 1, raw: false, defval: '' }) })).filter(s => LP.cleanTable(s.rows).length));
+        const z = XLSX.CFB.read(b, { type: 'array' }), doc = XLSX.CFB.find(z, '/word/document.xml');
+        if (doc) { const text = docxText(new TextDecoder().decode(doc.content)).normalize('NFC'); if (!text.trim()) throw 'File Word này không có chữ nào để đọc.'; return gotText(text); }
+        if (!z.FullPaths.some(p => /\/xl\/workbook\.(xml|bin)$/i.test(p))) throw 'Đây là file nén. Hãy giải nén rồi gửi từng file Excel, Word hoặc PDF bên trong.';
+        const wb = XLSX.read(b, { type: 'array' });
+        return gotTables(wb.SheetNames.map(name => ({ name, rows: XLSX.utils.sheet_to_json(wb.Sheets[name], { header: 1, raw: false, defval: '' }) })));
       }
-      if (ext === 'pdf') {
-        await lib('lib/pdf.min.js', 'pdfjsLib');
-        pdfjsLib.GlobalWorkerOptions.workerSrc = 'lib/pdf.worker.min.js';
-        const doc = await pdfjsLib.getDocument({ data: await file.arrayBuffer() }).promise;
-        let text = '';
-        for (let p = 1; p <= Math.min(doc.numPages, 40); p++) { const tc = await (await doc.getPage(p)).getTextContent(); text += tc.items.map(it => it.str + (it.hasEOL ? '\n' : ' ')).join('') + '\n'; }
-        if (text.replace(/\s/g, '').length < 40) throw 'PDF này không có lớp chữ, có thể là ảnh chụp hoặc bản scan. Mình không dùng AI nhận dạng ảnh nên chưa đọc được: hãy gõ lại đề bài, hoặc gửi file Excel.';
-        return gotText(text, doc.numPages);
-      }
-      throw 'Chưa đọc được loại file này. Hãy gửi file .xlsx, .csv, .txt hoặc .pdf.';
-    } catch (e) { say(esc(errText(e)), { choices: [ch('Giảm chi phí', askCost), ch('Tăng lợi nhuận', askProfit), ch('Phân bổ vốn đầu tư', () => start('du-an')), ch('Vay hoặc tiết kiệm', askFinance)] }); }
+      await lib('lib/pdf.min.js', 'pdfjsLib');
+      pdfjsLib.GlobalWorkerOptions.workerSrc = 'lib/pdf.worker.min.js';
+      const doc = await pdfjsLib.getDocument({ data: b }).promise.catch(e => { throw e && e.name === 'PasswordException' ? 'PDF này có mật khẩu. Mở bằng trình đọc PDF, nhập mật khẩu, lưu hoặc in ra một bản không mật khẩu rồi gửi lại.' : 'File PDF này bị hỏng, mình không mở được.'; });
+      let text = '';
+      for (let p = 1; p <= Math.min(doc.numPages, 40); p++) { const tc = await (await doc.getPage(p)).getTextContent(); text += tc.items.map(it => it.str + (it.hasEOL ? '\n' : ' ')).join('') + '\n'; }
+      if (text.replace(/\s/g, '').length < 40) throw 'PDF này không có lớp chữ, có thể là ảnh chụp hoặc bản scan. Mình không dùng AI nhận dạng ảnh nên chưa đọc được: hãy gõ lại đề bài, hoặc gửi file Excel.';
+      return gotText(text.normalize('NFC'), doc.numPages);
+    } catch (e) {
+      if (typeof e !== 'string') console.error(e);
+      say(esc(typeof e === 'string' ? e : BROKEN), { choices: [ch('Giảm chi phí', askCost), ch('Tăng lợi nhuận', askProfit), ch('Phân bổ vốn đầu tư', () => start('du-an')), ch('Vay hoặc tiết kiệm', askFinance)] });
+    }
     finally { wait.remove(); }
+  }
+  // mỗi lần giải một bài, nên nhiều file thì hỏi đọc file nào
+  function readFiles(list) {
+    const fs = [...(list || [])];
+    if (fs.length < 2) return readFile(fs[0]);
+    me(`Đã gửi ${fs.length} file`);
+    say(`Mỗi lần mình giải một bài, nên sẽ đọc từng file. Đọc file nào trước?${fs.length > 8 ? ' Đang hiện 8 file đầu.' : ''}`, { choices: fs.slice(0, 8).map((f, i) => ch(f.name, () => readFile(f, true), i === 0)) });
   }
   function gotText(text, pages) {
     const u = LP.understand(text);
@@ -760,14 +795,15 @@
   }
   const TABLE_TYPES = ['van-tai', 'du-an', 'mix', 'nhan-su', 'loan'];
   function gotTables(sheets) {
-    if (!sheets.length) return say('File không có dữ liệu nào.');
+    sheets = sheets.filter(s => LP.cleanTable(s.rows).length);
+    if (!sheets.length) return say('File không có bảng số liệu nào.');
     if (sheets.length > 1) return say(`File có ${sheets.length} trang tính. Đọc trang nào?`, { choices: sheets.slice(0, 8).map(s => ch(s.name, () => gotTables([s]))) });
     const s = sheets[0], g = LP.guessTable(s.rows), R = g.R;
     if (g.ranked[0] === 'lp') return route2(LP.understand(R.map(r => r.join(' ')).join('\n')));
     const guess = g.ranked.find(k => TABLE_TYPES.includes(k)), order = [...new Set([guess, ...TABLE_TYPES].filter(Boolean))];
     const w = R[0] ? R[0].length : 0;
     const preview = `<div class="scroll"><table class="peek"><tbody>${R.slice(0, 6).map(r => `<tr>${r.slice(0, 7).map(c => `<td>${esc(c)}</td>`).join('')}${w > 7 ? '<td class="muted">…</td>' : ''}</tr>`).join('')}</tbody></table></div>${R.length > 6 ? `<p class="hint">và ${R.length - 6} dòng nữa</p>` : ''}`;
-    say(`<p>Mình đọc được bảng ${R.length} dòng, ${w} cột${s.name ? ' ở trang ' + esc(s.name) : ''}. ${guess ? 'Có vẻ đây là bài ' + NAME[guess] + '.' : 'Đây là bài gì?'}</p>${preview}`,
+    say(`<p>Mình đọc được bảng ${R.length} dòng, ${w} cột${s.name ? ' ở trang ' + esc(s.name) : ''}. ${guess ? 'Có vẻ đây là bài ' + NAME[guess] + '.' : 'Đây là bài gì?'}</p>${preview}${R.length * w > 4000 ? '<p class="hint">Bảng lớn: lúc giải, trang có thể đứng vài chục giây.</p>' : ''}`,
       { choices: order.map((k, i) => ch(LABEL[k] + (i === 0 && guess ? ' (mình đoán vậy)' : ''), () => fromTable(k, s.rows), i === 0 && !!guess)) });
   }
   function fromTable(type, rows) {
@@ -782,7 +818,8 @@
   ask.addEventListener('keydown', e => { if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) { e.preventDefault(); $('#composer').requestSubmit(); } });
   ask.addEventListener('input', () => { ask.style.height = ''; ask.style.height = Math.min(ask.scrollHeight, 200) + 'px'; });
   $('#attach').addEventListener('click', () => $('#file').click());
-  $('#file').addEventListener('change', () => { const f = $('#file').files[0]; $('#file').value = ''; readFile(f); });
+  $('#file').addEventListener('change', () => { const fs = [...$('#file').files]; $('#file').value = ''; readFiles(fs); });
+  addEventListener('paste', e => { const fs = e.clipboardData && e.clipboardData.files; if (!fs || !fs.length) return; e.preventDefault(); if (location.hash && location.hash !== '#tro-ly') location.hash = 'tro-ly'; readFiles(fs); });
   $('#new-chat').addEventListener('click', () => { log.innerHTML = ''; conv = null; setEmpty(); ask.focus(); });
   let drag = 0;
   const hasFiles = e => [...((e.dataTransfer && e.dataTransfer.types) || [])].includes('Files');
@@ -793,7 +830,7 @@
     if (!hasFiles(e)) return;
     e.preventDefault(); drag = 0; $('#drop').hidden = true;
     if (location.hash && location.hash !== '#tro-ly') location.hash = 'tro-ly';
-    readFile(e.dataTransfer.files[0]);
+    readFiles(e.dataTransfer.files);
   });
 
   /* ---------- điều hướng bằng #hash ---------- */
